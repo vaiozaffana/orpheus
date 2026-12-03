@@ -1,15 +1,19 @@
-# Orpheus — AI Animation Automation / Codex & Antigravity Implementation Plan
+# Orpheus — AI Animation Automation / Codex Implementation Plan
 
 > Status: proposed MVP specification, not an implemented application.  
 > Target: local-first/private MVP with existing multi-user boundaries; public SaaS deferred pending harness authorization and isolation review.  
 > Product name: `orpheus` (existing repository).  
 > Core stack: React/Vite + TanStack Router/Query/Form + FastAPI + LangGraph + standalone planning LLM (custom OpenAI-compatible gateway) + execution harness adapters (Codex / Claude Code) + A2A + MCP Streamable HTTP + PostgreSQL + Celery/Redis + Remotion/FFmpeg.
 
-## 0. Instructions for Codex & Antigravity
+## 0. Instructions for Codex
+
+Development uses a single Codex agent. Follow the branch and completion workflow in `AGENTS.md`. No development task board, assignment, integrator, or per-task handoff files are required. Runtime A2A/MCP task delegation and durable handoffs remain mandatory P0 product requirements.
 
 Treat this README as the implementation contract. Build working vertical slices in milestone order, not a collection of placeholders. Inspect the existing repository first; preserve working code, conventions, and user changes. This is an existing Moonrepo monorepo; do not scaffold a replacement. Read the original root README and docs/README.md plus relevant guides and accepted decisions before editing. If this plan replaces the root README, preserve the original setup instructions and links (or store this plan as docs/IMPLEMENTATION_PLAN.md instead). Do not rename the product or change the core stack without recording the reason and requesting approval for material scope changes.
 
 For each milestone:
+
+Before editing, create or resume its dedicated `m<milestone>/<what-a-task>` branch from the approved baseline as specified in `AGENTS.md`.
 
 1. Inspect existing code, dependency versions and applicable official documentation. Write a short task plan before editing.
 2. Implement the smallest end-to-end working slice, including migration, API, UI and tests where applicable.
@@ -127,7 +131,7 @@ Official references: [Router + Vite](https://tanstack.com/router/latest/docs/ins
 
 ### Repository layout — extend the existing Orpheus workspace
 
-Baseline verified from [repository README](https://github.com/vaiozaffana/orpheus) and its [working guides](https://github.com/vaiozaffana/orpheus/blob/main/docs/README.md). The public root and guides were accessible, but recursive directory listing and git clone were not available during planning. The following is an ownership map, not a claim that every proposed file already exists. Codex & Antigravity must inspect `git ls-files`, workspace manifests, Moon project configuration and actual package exports before creating files. Preserve existing names and conventions; proposed paths are marked NEW.
+Baseline verified from [repository README](https://github.com/vaiozaffana/orpheus) and its [working guides](https://github.com/vaiozaffana/orpheus/blob/main/docs/README.md). The public root and guides were accessible, but recursive directory listing and git clone were not available during planning. The following is an ownership map, not a claim that every proposed file already exists. Codex must inspect `git ls-files`, workspace manifests, Moon project configuration and actual package exports before creating files. Preserve existing names and conventions; proposed paths are marked NEW.
 
 ```text
 orpheus/
@@ -658,3 +662,35 @@ The custom OpenAI-compatible planning adapter and user-configurable base URL, mo
 - Cloudflare R2: https://developers.cloudflare.com/r2/get-started/s3/ and https://developers.cloudflare.com/r2/api/s3/presigned-urls/ — S3 endpoint, credentials and private signed URLs.
 - Tavily: https://docs.tavily.com/ — verify search API, filters, usage and SDK.
 - Exa: https://docs.exa.ai/ — verify search API, content retrieval, filters, usage and SDK.
+
+## 14. First prompt to run in Codex
+
+Keep this plan at `docs/IMPLEMENTATION_PLAN.md` to preserve the existing root onboarding README. Start a single Codex session from the repository root:
+
+```text
+Read AGENTS.md, README.md, docs/README.md, docs/IMPLEMENTATION_PLAN.md,
+docs/IMPLEMENTATION_STATUS.md, relevant guides and accepted decisions. Inspect git status, git ls-files, workspace manifests,
+package exports, Moon tasks and existing tests. Preserve all existing work.
+Verify the first incomplete authorized milestone. If it is M0, start with the
+baseline audit, not scaffolding. Create or resume m0/audit-repository from the
+approved baseline; for later milestones use the corresponding m<phase>/<what-a-task>
+branch and follow AGENTS.md. Run existing checks first.
+Treat hybrid planning/execution as mandatory for P0: standalone LLM via a custom OpenAI-compatible gateway
+for planning, Codex/Claude harness for bounded execution. Do not implement standalone
+media generation APIs, broad model catalogs or subscription-token collection.
+Use fixtures until authorized isolated harness execution is verified.
+A2A delegation and MCP Streamable HTTP tool access are mandatory P0 boundaries;
+implement them at M2 per section 6A, not during M0. PostgreSQL is authoritative;
+never depend on an open stream for task completion or replay paid calls blindly.
+Migrate the existing @repo/api-client transport to Axios while preserving its
+public interface, Zod parsing and auth behavior. TanStack Query remains the
+server-state owner. Update affected guides and add a decision record.
+Implement only the remaining gaps for the authorized milestone; document
+verified versus incomplete items in docs/IMPLEMENTATION_STATUS.md. Do not replace auth,
+create a second workspace, use paid APIs or implement later milestones early.
+Run relevant checks and report exact commands, results, changes and blockers.
+Commit scoped work, report the branch and final SHA, and stop at the milestone
+gate for user review. Do not merge, push or advance without user approval.
+```
+
+Subsequent sessions: read the root README, working guides, implementation plan and status file; verify the prior gate and implement only the next incomplete milestone. Update status and tests before stopping.

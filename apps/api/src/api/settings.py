@@ -30,6 +30,7 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000"], alias="CLIENT_ORIGINS"
     )
     session_cookie_secure: bool | None = Field(default=None, alias="SESSION_COOKIE_SECURE")
+    demo_mode: bool = Field(default=False, alias="DEMO_MODE")
 
     @field_validator("database_url")
     @classmethod
@@ -39,7 +40,9 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
-    def validate_origins(self) -> "Settings":
+    def validate_runtime(self) -> "Settings":
+        if self.demo_mode and self.node_env != "development":
+            raise ValueError("DEMO_MODE requires NODE_ENV=development.")
         if not self.client_origins:
             raise ValueError("CLIENT_ORIGINS must contain at least one origin.")
         for origin in self.client_origins:

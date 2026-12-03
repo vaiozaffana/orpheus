@@ -11,6 +11,8 @@ The FastAPI application lives in `apps/api`. Run it with `moon run api:dev`.
 - Select and serialize public user fields through response models; never return ORM rows directly.
 - Store password hashes with Argon2 and only hashed session tokens in PostgreSQL. Session cookies are HttpOnly and SameSite=Lax.
 - Validate unsafe request origins in addition to CORS. Keep `/health` independent of database/session access.
+- Use `/health/live` for liveness and `/health/ready` for database readiness. Readiness reports an HTTP 503 when the database is unreachable and keeps diagnostic details in server-side handling.
+- `DEMO_MODE` defaults to false and validates only in development when enabled. Local smoke users use the regular registration and session flow against an isolated database.
 - Keep application settings in `src/api/settings.py` and document every field in `.env.example`.
 
 ## Adding a feature

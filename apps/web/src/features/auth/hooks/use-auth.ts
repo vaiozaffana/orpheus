@@ -1,12 +1,13 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { retryTransientRead } from "../../../queries";
 import { authQueryKey } from "../query-keys";
 import { getCurrentUser, login, logout, register } from "../services";
 
 export const meQueryOptions = queryOptions({
   queryKey: [...authQueryKey, "me"],
-  queryFn: getCurrentUser,
-  retry: false,
+  queryFn: ({ signal }) => getCurrentUser(signal),
+  retry: retryTransientRead,
 });
 
 export function useLoginMutation() {
@@ -16,7 +17,7 @@ export function useLoginMutation() {
   return useMutation({
     mutationFn: login,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: authQueryKey });
+      queryClient.clear();
       await navigate({ to: "/" });
     },
   });
@@ -29,7 +30,7 @@ export function useRegisterMutation() {
   return useMutation({
     mutationFn: register,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: authQueryKey });
+      queryClient.clear();
       await navigate({ to: "/" });
     },
   });
@@ -42,8 +43,8 @@ export function useLogoutMutation() {
   return useMutation({
     mutationFn: logout,
     onSuccess: async () => {
+      queryClient.clear();
       await navigate({ to: "/login" });
-      queryClient.removeQueries({ queryKey: authQueryKey });
     },
   });
 }

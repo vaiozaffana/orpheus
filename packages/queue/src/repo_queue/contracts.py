@@ -19,4 +19,6 @@ class ExampleJob(BaseModel):
 class ExampleJobResult(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    processed_at: datetime = Field(serialization_alias="processedAt")
+    processed_at: datetime = Field(
+        validation_alias="processedAt", serialization_alias="processedAt"
+    )

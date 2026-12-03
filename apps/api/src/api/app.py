@@ -1,22 +1,28 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from logging import getLogger
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from repo_db import create_engine, create_session_factory
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session as DatabaseSession
 from sqlalchemy.orm import sessionmaker
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
+from api.dependencies import DatabaseDependency
 from api.modules.auth.router import router as auth_router
 from api.modules.profile.router import router as profile_router
 from api.modules.users.router import router as users_router
+from api.schemas import ApiHealthResponse
 from api.settings import Settings
 
 API_ERROR_CODES = {"unauthorized", "forbidden", "invalid_cursor", "user_not_found"}
+logger = getLogger(__name__)
 
 
 def create_app(
@@ -71,8 +77,18 @@ def create_app(
         return JSONResponse({"detail": error.detail}, status_code=error.status_code)
 
     @app.get("/health")
-    def health() -> dict[str, object]:
-        return {"ok": True, "service": "api"}
+    @app.get("/health/live")
+    def health() -> ApiHealthResponse:
+        return ApiHealthResponse()
+
+    @app.get("/health/ready")
+    def ready(database: DatabaseDependency) -> ApiHealthResponse:
+        try:
+            database.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            logger.warning("API database readiness check failed")
+            raise HTTPException(status_code=503, detail="Database unavailable.") from None
+        return ApiHealthResponse()
 
     app.include_router(auth_router)
     app.include_router(profile_router)

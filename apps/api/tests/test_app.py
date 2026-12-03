@@ -4,6 +4,7 @@ import pytest
 from httpx import AsyncClient
 from repo_db import User, create_session_factory
 from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from api.modules.auth.service import register_user
 
@@ -14,6 +15,21 @@ async def test_health_does_not_require_a_database(client: AsyncClient) -> None:
     response = await client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"ok": True, "service": "api"}
+
+
+async def test_readiness_detects_database_failure(
+    client: AsyncClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def offline() -> None:
+        raise SQLAlchemyError("internal connection detail")
+
+    assert (await client.get("/health/ready")).status_code == 200
+    monkeypatch.setattr(engine, "connect", offline)
+    response = await client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable."}
+    assert (await client.get("/health")).status_code == 200
+    assert (await client.get("/health/live")).status_code == 200
 
 
 async def test_register_session_profile_and_logout(client: AsyncClient) -> None:

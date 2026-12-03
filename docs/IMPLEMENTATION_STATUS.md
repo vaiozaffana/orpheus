@@ -35,6 +35,7 @@ Branch names are suggested defaults; record actual branch names if different.
 - `pnpm check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `moon run web:bundle-check` passed on the reviewed code. The suite reached 39 passing tests. An isolated mutation of the transient retry predicate caused its test to fail, and the test passed after restoring the original code.
 - The isolated smoke test reran the migrations, Redis worker delivery, admin bootstrap, and Chromium flows through Vite and Caddy. It also asserted the two Caddy response headers on a direct SPA route. No required or critical review findings remain for the local M0 gate.
 - `pnpm audit --json` reported the same 19 advisories on the branch and `main`, including eight high-severity advisories and zero critical advisories. The affected paths predate M0 and fall in web tooling or Zod collection validation outside the M0 response schemas. Dependency remediation remains a separate task before production exposure. Live services were outside this review.
+- PR publication is blocked because the installed `create-pr` skill requires `changes-verification` on the final commit and that skill was missing from the repository and installed skill paths. The local M0 gate passed.
 
 ## Next step
 

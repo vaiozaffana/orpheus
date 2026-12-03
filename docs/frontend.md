@@ -15,4 +15,6 @@ The React application lives in `apps/web`. Run it with `moon run web:dev`.
 
 The default `VITE_API_URL=/api` uses the Vite development proxy and the production proxy in [Deployment](deployment.md). Set `CLIENT_ORIGINS` to the browser origin when it differs from `http://localhost:3000`.
 
+The Vite proxy targets port 8000, the port used by `moon run api:dev`. Set `API_PROXY_PORT` when running FastAPI separately on another port.
+
 Run `moon run web:typecheck web:test web:build` after changing routes or shared UI.

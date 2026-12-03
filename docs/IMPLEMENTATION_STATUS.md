@@ -29,6 +29,13 @@ Branch names are suggested defaults; record actual branch names if different.
 - Chromium passed anonymous `/profile` redirects, registration, login, profile save, direct route reload, logout, account switches, unsafe Origin rejection, and API JSON 404s through both proxies. Browser requests used their own origin and an HttpOnly, SameSite=Lax session cookie. Database readiness passed and its failure behavior was covered by API tests.
 - Live R2, paid providers, isolated harness execution, Docker image builds, and deployed hosting were outside the local gate. The Caddy smoke used HTTP on loopback. Live deployment settings remain unverified.
 
+## M0 review and re-verification
+
+- The `code-review-and-quality` review covered the full branch against `be0cfa1`, including correctness, readability, architecture, security, and performance. Two required findings were fixed. `API_PROXY_PORT` now configures Vite separately from the API settings, with a regression test for the Moon default and explicit overrides. Caddy now sends the two security headers used by the existing static host configuration.
+- `pnpm check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `moon run web:bundle-check` passed on the reviewed code. The suite reached 39 passing tests. An isolated mutation of the transient retry predicate caused its test to fail, and the test passed after restoring the original code.
+- The isolated smoke test reran the migrations, Redis worker delivery, admin bootstrap, and Chromium flows through Vite and Caddy. It also asserted the two Caddy response headers on a direct SPA route. No required or critical review findings remain for the local M0 gate.
+- `pnpm audit --json` reported the same 19 advisories on the branch and `main`, including eight high-severity advisories and zero critical advisories. The affected paths predate M0 and fall in web tooling or Zod collection validation outside the M0 response schemas. Dependency remediation remains a separate task before production exposure. Live services were outside this review.
+
 ## Next step
 
 Review M0 at its milestone gate before merging or starting M1. The custom OpenAI-compatible planning gateway and bounded Codex/Claude execution remain mandatory P0 requirements. A2A delegation and MCP Streamable HTTP fixture boundaries belong to M2. PostgreSQL will own durable progress and ambiguous paid outcomes must be reconciled before a retry.

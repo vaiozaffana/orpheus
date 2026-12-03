@@ -22,6 +22,7 @@ runtime_keys = (
     | aliases(WorkerSettings)
     | {
         "VITE_API_URL",
+        "API_PROXY_PORT",
         "STORAGE_BACKEND",
         "STORAGE_FIXTURE_DIR",
         "R2_ENDPOINT",

@@ -5,7 +5,7 @@ import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => {
   const envDir = "../..";
-  const { API_PORT } = loadEnv(mode, envDir, "API_PORT");
+  const { API_PROXY_PORT } = loadEnv(mode, envDir, "API_PROXY_PORT");
 
   return {
     envDir,
@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         "^/api(?=/|[?]|$)": {
-          target: `http://127.0.0.1:${API_PORT || 8000}`,
+          target: `http://127.0.0.1:${API_PROXY_PORT || 8000}`,
           rewrite: (path) => path.replace(/^\/api/, "") || "/",
         },
       },

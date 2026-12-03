@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "changes-verification": {
+      "commit": "f77783bb9df204c927200770efd7d0162d1496f1",
+      "computedHash": "5cce701bb4689790f5bb03a07dcb9db7b02dfc74a28aac0d1dad5a5ba56c7923",
+      "skillPath": "skills/changes-verification/SKILL.md",
+      "source": "indrazm/personal-skills",
+      "sourceType": "github"
+    },
+    "create-pr": {
+      "commit": "f77783bb9df204c927200770efd7d0162d1496f1",
+      "computedHash": "adb8bc6fe51b0f4d13b3bfdc78ece961b7a1ebb14dd1b22ffc086f4c0e93ba3d",
+      "skillPath": "skills/create-pr/SKILL.md",
+      "source": "indrazm/personal-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Literal
 
 from pydantic import (
     BaseModel,
@@ -25,6 +26,11 @@ class ApiModel(BaseModel):
             return value
         utc_value = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
         return utc_value.isoformat().replace("+00:00", "Z")
+
+
+class ApiHealthResponse(ApiModel):
+    ok: Literal[True] = True
+    service: Literal["api"] = "api"
 
 
 class UserResponse(ApiModel):

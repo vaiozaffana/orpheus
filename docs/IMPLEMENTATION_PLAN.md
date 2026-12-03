@@ -223,21 +223,28 @@ Orpheus owns a lightweight planning gateway abstraction inside the existing Pyth
 - Example creation payload (illustrative, not a real credential):
 
 ```json
-{"kind":"planning_model","provider":"openai_compatible","name":"My planning model","base_url":"https://llm.example.com/v1","model_id":"my-model","api_key":"<user-supplied-secret>"}
+{
+  "kind": "planning_model",
+  "provider": "openai_compatible",
+  "name": "My planning model",
+  "base_url": "https://llm.example.com/v1",
+  "model_id": "my-model",
+  "api_key": "<user-supplied-secret>"
+}
 ```
 
 - Add owner-authorized `PATCH /connections/{id}` and optional `GET /connections/{id}/models`; use existing API prefix, shared Zod/Pydantic contracts and Axios/TanStack Query. Never store plaintext keys in frontend persistence or graph checkpoints.
 - M3 acceptance tests: mock two distinct compatible origins/model IDs; verify path construction, exact model and credential isolation; manual model when `/models` returns 404; unsupported structured output fallback; malformed output and bounded repair; 401/403/429/timeout normalization; no hidden retry or provider fallback; key rotation and stale revision rejection; SSRF, redirect, DNS rebinding and cross-owner tests; fixture mode performs zero network requests. No paid live probe without authorization.
 
-| Stage | Owner |
-|---|---|
-| Live evidence retrieval | Tavily/Exa controlled adapters |
-| Topic synthesis, script, storyboard, creative direction | Standalone planning LLM |
-| Scene intent, timing constraints, production task decomposition | Standalone planning LLM + deterministic validation |
-| Approved scene implementation, manifest generation, bounded repairs | Codex/Claude execution harness |
-| Media operations and final rendering | Trusted Remotion/FFmpeg tools |
-| Semantic QC | Standalone planning LLM with evidence/metadata; vision only if supported |
-| Technical QC, approvals, routing, budgets, retries | Deterministic code + LangGraph |
+| Stage                                                               | Owner                                                                    |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Live evidence retrieval                                             | Tavily/Exa controlled adapters                                           |
+| Topic synthesis, script, storyboard, creative direction             | Standalone planning LLM                                                  |
+| Scene intent, timing constraints, production task decomposition     | Standalone planning LLM + deterministic validation                       |
+| Approved scene implementation, manifest generation, bounded repairs | Codex/Claude execution harness                                           |
+| Media operations and final rendering                                | Trusted Remotion/FFmpeg tools                                            |
+| Semantic QC                                                         | Standalone planning LLM with evidence/metadata; vision only if supported |
+| Technical QC, approvals, routing, budgets, retries                  | Deterministic code + LangGraph                                           |
 
 Freeze a versioned `ProductionPlan` (script revision, scene intents, asset references, style, constraints and acceptance criteria) before harness dispatch. Each `ExecutionTask` contains one approved scene intent, input hashes, allowlisted template/tool IDs, output schema, deadline and execution budget. Harness may generate declarative USS and call approved bounded tools; it must not change the script, creative direction, budget, credentials or graph transitions. Return `ExecutionResult` with validated manifest/asset references, diagnostics and usage; only trusted code persists assets. If a task needs a creative change, return `needs_replan`; LangGraph routes to the standalone planner, validates a new revision and obtains user approval for material changes. No arbitrary generated code in P0. Codex/Claude do not inherently provide image/video generation; native renderer is the supported output path. Keep direct deterministic rendering as an internal fixture/baseline, not a silent substitute for a requested live harness.
 
@@ -424,7 +431,7 @@ Agents generate declarative JSON; trusted code renders it. Maintain canonical JS
       "y": 0.38,
       "font_size": 60,
       "color": "#FFFFFF",
-      "animation": {"preset": "fade_up", "start_frame": 0, "end_frame": 24}
+      "animation": { "preset": "fade_up", "start_frame": 0, "end_frame": 24 }
     },
     {
       "id": "shape-1",
@@ -434,11 +441,11 @@ Agents generate declarative JSON; trusted code renders it. Maintain canonical JS
       "y": 0.7,
       "size": 0.15,
       "color": "#38BDF8",
-      "animation": {"preset": "scale_in", "start_frame": 15, "end_frame": 45}
+      "animation": { "preset": "scale_in", "start_frame": 15, "end_frame": 45 }
     }
   ],
   "narration_text": "Mengapa kita sering menunda pekerjaan?",
-  "transition_out": {"preset": "cut", "duration_frames": 0}
+  "transition_out": { "preset": "cut", "duration_frames": 0 }
 }
 ```
 
@@ -450,23 +457,23 @@ Render P0 output H.264 MP4, yuv420p, 720x1280, constant 30 fps, AAC if narration
 
 Required tables (UUID primary keys unless indicated):
 
-| Table | Essential fields / invariants |
-|---|---|
-| users | auth subject unique |
-| connections | owner_id, kind (planning_model / execution_harness), provider, base_url (planning only), model_id or harness_id, encrypted credential ref or opaque runtime binding ref, status, verified_at; no subscription tokens |
-| planning_model_registry | owner-bound connection/config revision, model ID, endpoint identity, structured output support, limits, verified_at, pricing metadata |
-| harness_registry | harness_id unique, adapter_kind, runtime version, capabilities, limits, auth/health status |
-| projects | owner_id, title, status, selected_topic_id |
-| research_runs / topics | owner/project, evidence JSON, timestamps, confidence |
-| script_revisions | project_id, revision, content, input mode; immutable after confirmation |
-| preflight_plans | project_id, request hash, settings, plan, estimate, expires_at |
-| runs | project_id, owner_id, plan_id, graph_version, status, progress, cancel_requested, lease |
-| scenes | run_id, ordinal unique, spec, status, revision |
-| jobs | run_id, scene_id nullable, operation_key unique, provider_job_id nullable, status, attempt, error |
-| assets | owner_id, run_id, scene_id nullable, private object key, mime, checksum, duration |
-| usage_ledger | operation_key, reserved/settled/released amounts, currency, provider metadata |
-| run_events | run_id, ordered seq unique per run, type, payload, timestamp |
-| outbox | dedupe key unique, task payload, dispatch state, attempts |
+| Table                   | Essential fields / invariants                                                                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| users                   | auth subject unique                                                                                                                                                                                                  |
+| connections             | owner_id, kind (planning_model / execution_harness), provider, base_url (planning only), model_id or harness_id, encrypted credential ref or opaque runtime binding ref, status, verified_at; no subscription tokens |
+| planning_model_registry | owner-bound connection/config revision, model ID, endpoint identity, structured output support, limits, verified_at, pricing metadata                                                                                |
+| harness_registry        | harness_id unique, adapter_kind, runtime version, capabilities, limits, auth/health status                                                                                                                           |
+| projects                | owner_id, title, status, selected_topic_id                                                                                                                                                                           |
+| research_runs / topics  | owner/project, evidence JSON, timestamps, confidence                                                                                                                                                                 |
+| script_revisions        | project_id, revision, content, input mode; immutable after confirmation                                                                                                                                              |
+| preflight_plans         | project_id, request hash, settings, plan, estimate, expires_at                                                                                                                                                       |
+| runs                    | project_id, owner_id, plan_id, graph_version, status, progress, cancel_requested, lease                                                                                                                              |
+| scenes                  | run_id, ordinal unique, spec, status, revision                                                                                                                                                                       |
+| jobs                    | run_id, scene_id nullable, operation_key unique, provider_job_id nullable, status, attempt, error                                                                                                                    |
+| assets                  | owner_id, run_id, scene_id nullable, private object key, mime, checksum, duration                                                                                                                                    |
+| usage_ledger            | operation_key, reserved/settled/released amounts, currency, provider metadata                                                                                                                                        |
+| run_events              | run_id, ordered seq unique per run, type, payload, timestamp                                                                                                                                                         |
+| outbox                  | dedupe key unique, task payload, dispatch state, attempts                                                                                                                                                            |
 
 Application status state machine: `queued -> running -> succeeded | failed | cancelled | needs_action`; `needs_action -> queued` after authorized resolution; `running -> cancelling -> cancelled` when local work stops. Add stage field (`planning`, `narration`, `scenes`, `rendering`, `qc`). Cancellation cannot guarantee a provider stops or refunds charges; reconcile pending external jobs and disclose any charges. No new expensive work once cancellation requested. Do not publish partially validated results as successful.
 
@@ -484,40 +491,63 @@ Durability requirements:
 
 The following endpoints are proposed additions, not existing routes. Preserve existing auth and health routes; verify API prefix and error conventions before mounting. Product endpoints require authenticated ownership. Use aligned Pydantic and shared Zod request/response contracts; expose OpenAPI and preserve existing error envelope where possible. Consistent error payload `{ "code": "...", "message": "...", "retryable": false, "request_id": "..." }`. HTTP 202 for asynchronous operations; 409 for stale preflight or illegal transition; 422 for invalid input; 401/403 or non-disclosing 404 for unauthorized objects. Require `Idempotency-Key` on paid/async creation endpoints; same owner/key/body returns original operation, different body conflicts.
 
-| Method | Path | Contract |
-|---|---|---|
-| GET | `/health/live`, `/health/ready` | health/readiness |
-| GET/POST | `/connections` | list safe metadata / configure custom OpenAI-compatible planning BYOK or bind authorized execution runtime |
-| POST | `/connections/{id}/probe` | verify planning model or harness readiness; billable capability probe requires explicit consent |
-| PATCH | `/connections/{id}` | update connection or rotate secret; invalidate verification |
-| GET | `/connections/{id}/models` | optional model discovery; manual model remains supported |
-| DELETE | `/connections/{id}` | disconnect |
-| GET | `/connections/{id}/capabilities` | planning model or execution harness capability summary |
-| GET/POST | `/projects` | list/create projects |
-| GET/PATCH | `/projects/{id}` | project details/update draft |
-| POST | `/projects/{id}/research` | enqueue research, return research ID |
-| GET | `/research/{id}` | research status and topic candidates |
-| POST | `/projects/{id}/scripts/generate` | enqueue text generation, return operation ID |
-| GET | `/operations/{id}` | poll generation result/status |
-| POST | `/projects/{id}/scripts` | save immutable manual/edited revision |
-| POST | `/projects/{id}/preflight` | resolve and persist plan |
-| POST | `/projects/{id}/runs` | confirm plan and enqueue production |
-| GET | `/runs/{id}` | status, stages, sanitized errors and result |
-| GET | `/runs/{id}/events` | SSE, owner-only, replay support |
-| POST | `/runs/{id}/resume` | authorized resolution of needs_action |
-| POST | `/runs/{id}/cancel` | request cancellation |
-| GET | `/assets/{id}/download` | short-lived signed URL or authorized stream |
+| Method    | Path                              | Contract                                                                                                   |
+| --------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| GET       | `/health/live`, `/health/ready`   | health/readiness                                                                                           |
+| GET/POST  | `/connections`                    | list safe metadata / configure custom OpenAI-compatible planning BYOK or bind authorized execution runtime |
+| POST      | `/connections/{id}/probe`         | verify planning model or harness readiness; billable capability probe requires explicit consent            |
+| PATCH     | `/connections/{id}`               | update connection or rotate secret; invalidate verification                                                |
+| GET       | `/connections/{id}/models`        | optional model discovery; manual model remains supported                                                   |
+| DELETE    | `/connections/{id}`               | disconnect                                                                                                 |
+| GET       | `/connections/{id}/capabilities`  | planning model or execution harness capability summary                                                     |
+| GET/POST  | `/projects`                       | list/create projects                                                                                       |
+| GET/PATCH | `/projects/{id}`                  | project details/update draft                                                                               |
+| POST      | `/projects/{id}/research`         | enqueue research, return research ID                                                                       |
+| GET       | `/research/{id}`                  | research status and topic candidates                                                                       |
+| POST      | `/projects/{id}/scripts/generate` | enqueue text generation, return operation ID                                                               |
+| GET       | `/operations/{id}`                | poll generation result/status                                                                              |
+| POST      | `/projects/{id}/scripts`          | save immutable manual/edited revision                                                                      |
+| POST      | `/projects/{id}/preflight`        | resolve and persist plan                                                                                   |
+| POST      | `/projects/{id}/runs`             | confirm plan and enqueue production                                                                        |
+| GET       | `/runs/{id}`                      | status, stages, sanitized errors and result                                                                |
+| GET       | `/runs/{id}/events`               | SSE, owner-only, replay support                                                                            |
+| POST      | `/runs/{id}/resume`               | authorized resolution of needs_action                                                                      |
+| POST      | `/runs/{id}/cancel`               | request cancellation                                                                                       |
+| GET       | `/assets/{id}/download`           | short-lived signed URL or authorized stream                                                                |
 
 Example preflight request:
 
 ```json
-{"script_revision_id":"<uuid>","animation_mode":"motion_graphics","duration_seconds":30,"aspect_ratio":"9:16","language":"id","narration":"captions_only","planning_connection_id":"<uuid>","execution_connection_id":"<uuid>","max_planning_tokens":12000,"budget_limit_usd":"0.50","max_harness_calls":6,"max_harness_seconds":300,"allow_platform_paid_fallback":false}
+{
+  "script_revision_id": "<uuid>",
+  "animation_mode": "motion_graphics",
+  "duration_seconds": 30,
+  "aspect_ratio": "9:16",
+  "language": "id",
+  "narration": "captions_only",
+  "planning_connection_id": "<uuid>",
+  "execution_connection_id": "<uuid>",
+  "max_planning_tokens": 12000,
+  "budget_limit_usd": "0.50",
+  "max_harness_calls": 6,
+  "max_harness_seconds": 300,
+  "allow_platform_paid_fallback": false
+}
 ```
 
 Example preflight response (illustrative demo values, not actual pricing):
 
 ```json
-{"plan_id":"<uuid>","status":"ready","mode":"motion_graphics","payment_source":"demo","estimate_usd":{"min":"0.00","max":"0.00"},"missing_capabilities":[],"warnings":["Demo uses fixtures, not live AI"],"expires_at":"<ISO-8601 timestamp>"}
+{
+  "plan_id": "<uuid>",
+  "status": "ready",
+  "mode": "motion_graphics",
+  "payment_source": "demo",
+  "estimate_usd": { "min": "0.00", "max": "0.00" },
+  "missing_capabilities": [],
+  "warnings": ["Demo uses fixtures, not live AI"],
+  "expires_at": "<ISO-8601 timestamp>"
+}
 ```
 
 Start request: `{"plan_id":"<uuid>","confirmed":true}`; 202 response: `{"run_id":"<uuid>","status":"queued"}`. In live mode, separately authorize research/script calls with their own small budget caps before execution. SSE types: `run.status`, `stage.started`, `scene.completed`, `progress`, `run.needs_action`, `run.completed`, `run.failed`, `run.cancelled`; use versioned JSON payload and sequential event ID. Do not stream model chain-of-thought or raw credentials/prompts.
@@ -610,24 +640,24 @@ Focused checks: `moon run api:test`, `moon run web:typecheck web:test web:build`
 
 Candidate additional environment names (map to existing settings rather than renaming existing fields): `APP_ENV`, `DEMO_MODE`, `LIVE_AI_ENABLED`, `DATABASE_URL`, `REDIS_URL`, `STORAGE_BACKEND`, `R2_ACCOUNT_ID`, `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_REGION`, `CREDENTIAL_MASTER_KEY`, `SESSION_SECRET`, `PLANNING_PROVIDER`, `PLANNING_MODEL_ID`, `PLANNING_LIVE_ENABLED`, `PLANNING_MAX_TOKENS_PER_RUN`, `PLANNING_BASE_URL`, `PLANNING_API_KEY` (operator-only optional defaults; user BYOK encrypted separately), `HARNESS_PROVIDER, HARNESS_LIVE_ENABLED, HARNESS_MAX_CALLS_PER_RUN, HARNESS_TIMEOUT_SECONDS, HARNESS_MAX_CONCURRENCY`, `SEARCH_PROVIDER`, `SEARCH_FALLBACK_PROVIDER`, `TAVILY_API_KEY`, `EXA_API_KEY`, `SEARCH_MAX_REQUESTS_PER_RUN`, `REMOTION_LICENSE_KEY`, `MAX_CONCURRENT_RUNS`, `MAX_RENDER_SECONDS`. Harness credentials stay in the authorized isolated runtime; application stores only binding metadata. Live PLANNING_PROVIDER=openai_compatible; default PLANNING_PROVIDER=fixture and PLANNING_LIVE_ENABLED=false; default HARNESS_PROVIDER=fixture and HARNESS_LIVE_ENABLED=false; never put subscription auth material in .env or the database. R2 and platform-managed search credentials are server-side deployment secrets and are not required for offline demo/CI. Set `R2_REGION=auto`, `STORAGE_BACKEND=r2` in production and `STORAGE_BACKEND=fixture` in offline development; `SEARCH_PROVIDER=fixture` in demo and a configured live provider in production. Use local placeholders only in `.env.example`. Production config rejects demo auth and weak/default secrets. No destructive database reset during shutdown.
 
-| Test | Expected result |
-|---|---|
-| Manual script, text-only fixture, captions-only | Valid animated MP4 |
-| Auto script and selected discovery topic | Sources retained; revision approved |
-| Unsupported video style | No paid call; explicit alternatives |
-| Missing/revoked API key | Connection action, no hidden fallback |
-| Low budget, stale price or plan | Block or require reapproval |
-| Concurrent budget reservations | Atomic cap enforcement |
-| Duplicate start / duplicate queue delivery | One logical run/operation |
-| Worker crash after scene completion | Resume; completed asset reused |
-| Provider submit timeout without ID | Unknown status; no blind paid retry |
-| SSE disconnect/reconnect | Ordered replay, no lost progress |
-| Unauthorized owner/asset/events | Denied with no metadata leak |
-| Untrusted instructions in web source / model output | No arbitrary tool or code execution |
-| Cancel during run | No new paid jobs; reconcile outstanding usage |
-| Render corruption / bad duration | Failed QC, not published |
-| Restart database/worker | Durable data and recovery |
-| Demo mode | Zero external paid requests, visibly labeled |
+| Test                                                | Expected result                               |
+| --------------------------------------------------- | --------------------------------------------- |
+| Manual script, text-only fixture, captions-only     | Valid animated MP4                            |
+| Auto script and selected discovery topic            | Sources retained; revision approved           |
+| Unsupported video style                             | No paid call; explicit alternatives           |
+| Missing/revoked API key                             | Connection action, no hidden fallback         |
+| Low budget, stale price or plan                     | Block or require reapproval                   |
+| Concurrent budget reservations                      | Atomic cap enforcement                        |
+| Duplicate start / duplicate queue delivery          | One logical run/operation                     |
+| Worker crash after scene completion                 | Resume; completed asset reused                |
+| Provider submit timeout without ID                  | Unknown status; no blind paid retry           |
+| SSE disconnect/reconnect                            | Ordered replay, no lost progress              |
+| Unauthorized owner/asset/events                     | Denied with no metadata leak                  |
+| Untrusted instructions in web source / model output | No arbitrary tool or code execution           |
+| Cancel during run                                   | No new paid jobs; reconcile outstanding usage |
+| Render corruption / bad duration                    | Failed QC, not published                      |
+| Restart database/worker                             | Durable data and recovery                     |
+| Demo mode                                           | Zero external paid requests, visibly labeled  |
 
 CI must run deterministic tests without network secrets. Integration tests use isolated Postgres/Redis instances and a temporary filesystem storage fixture, not SQLite substitutes for transactional concurrency tests. At least one real-render E2E check must execute in an appropriate CI/local environment; document browser/system dependencies and do not fake successful output. Track test coverage for critical router, budget and ownership rules, not just a global percentage.
 

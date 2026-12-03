@@ -17,7 +17,21 @@ def aliases(settings: type[ApiSettings] | type[WorkerSettings]) -> set[str]:
     }
 
 
-runtime_keys = aliases(ApiSettings) | aliases(WorkerSettings) | {"VITE_API_URL"}
+runtime_keys = (
+    aliases(ApiSettings)
+    | aliases(WorkerSettings)
+    | {
+        "VITE_API_URL",
+        "API_PROXY_PORT",
+        "STORAGE_BACKEND",
+        "STORAGE_FIXTURE_DIR",
+        "R2_ENDPOINT",
+        "R2_BUCKET",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+        "R2_REGION",
+    }
+)
 compose = (ROOT / "docker-compose.yaml").read_text()
 compose_keys = set(re.findall(r"\$\{([A-Z_][A-Z0-9_]*)", compose))
 missing = sorted(runtime_keys - example.keys())

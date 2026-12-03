@@ -16,6 +16,13 @@ def test_production_uses_secure_cookies_unless_explicitly_overridden() -> None:
     assert Settings(NODE_ENV="production", SESSION_COOKIE_SECURE=False).secure_cookies is False
 
 
+def test_demo_mode_is_opt_in_and_development_only() -> None:
+    assert not Settings(NODE_ENV="production").demo_mode
+    assert Settings(NODE_ENV="development", DEMO_MODE=True).demo_mode
+    with pytest.raises(ValidationError, match="DEMO_MODE requires NODE_ENV=development"):
+        Settings(NODE_ENV="production", DEMO_MODE=True)
+
+
 @pytest.mark.parametrize(
     "origins", ["", "https://app.example.com/path", "https://app.example.com,"]
 )

@@ -7,8 +7,8 @@ import {
 import { apiClient } from "../../api";
 import type { LoginInput, RegisterInput } from "./types";
 
-export async function getCurrentUser() {
-  return fetchSessionUser(apiClient);
+export async function getCurrentUser(signal?: AbortSignal) {
+  return fetchSessionUser(apiClient, signal);
 }
 
 export async function login(input: LoginInput) {

@@ -15,6 +15,9 @@ import type {
   StorageConfig,
 } from "./types";
 
+export { readStorageConfig } from "./config";
+export { createFixtureStorage } from "./fixture";
+
 export type {
   GetSignedObjectUrlInput,
   PutObjectInput,

@@ -1,0 +1,16 @@
+{$WEB_ADDRESS::3000} {
+	header {
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Content-Type-Options nosniff
+	}
+	@api path /api /api/*
+	handle @api {
+		uri strip_prefix /api
+		reverse_proxy {$API_UPSTREAM:127.0.0.1:8000}
+	}
+	handle {
+		root * {$WEB_ROOT:apps/web/dist}
+		try_files {path} /index.html
+		file_server
+	}
+}

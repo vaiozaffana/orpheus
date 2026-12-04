@@ -12,7 +12,7 @@ import { Input } from "@repo/ui/components/input";
 import { Button } from "@repo/ui/components/button";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { apiClient } from "../../api";
 import { retryTransientRead } from "../../queries";
 import { aiError, aiMessage } from "../connections/connections-page";
@@ -53,6 +53,7 @@ export function RunPanel({
   duration: 30 | 60;
 }) {
   const queryClient = useQueryClient();
+  const fields = useId();
   const query = useQuery(latestRunOptions(projectId));
   const current = query.data;
   const access = useQuery(connectionAvailability);
@@ -224,9 +225,10 @@ export function RunPanel({
         </div>
       ) : (
         <form onSubmit={submit} className="grid gap-3">
-          <label className="grid gap-1 text-sm">
-            Animation style
+          <div className="grid gap-1 text-sm">
+            <label htmlFor={`${fields}-style`}>Animation style</label>
             <select
+              id={`${fields}-style`}
               className="h-9 rounded-md border bg-background px-2"
               defaultValue="motion_graphics"
             >
@@ -234,11 +236,12 @@ export function RunPanel({
               <option disabled>Illustrated · Unavailable</option>
               <option disabled>Generative · Unavailable</option>
             </select>
-          </label>
+          </div>
           {access.data?.privateAi && (
-            <label className="grid gap-1 text-sm">
-              Production mode
+            <div className="grid gap-1 text-sm">
+              <label htmlFor={`${fields}-mode`}>Production mode</label>
               <select
+                id={`${fields}-mode`}
                 className="h-9 rounded-md border bg-background px-2"
                 value={mode}
                 onChange={(event) => setMode(event.target.value === "live" ? "live" : "fixture")}
@@ -246,16 +249,17 @@ export function RunPanel({
                 <option value="fixture">Fixture demo</option>
                 <option value="live">Private Codex</option>
               </select>
-            </label>
+            </div>
           )}
           {mode === "live" && (
             <div className="grid gap-2">
               <Link className="text-sm underline" to="/connections">
                 Manage AI connections
               </Link>
-              <label className="grid gap-1 text-sm">
-                Planning model
+              <div className="grid gap-1 text-sm">
+                <label htmlFor={`${fields}-planner`}>Planning model</label>
                 <select
+                  id={`${fields}-planner`}
                   className="h-9 rounded-md border bg-background px-2"
                   name="planning"
                   required
@@ -268,10 +272,11 @@ export function RunPanel({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label className="grid gap-1 text-sm">
-                Execution harness
+              </div>
+              <div className="grid gap-1 text-sm">
+                <label htmlFor={`${fields}-harness`}>Execution harness</label>
                 <select
+                  id={`${fields}-harness`}
                   className="h-9 rounded-md border bg-background px-2"
                   name="harness"
                   required
@@ -284,7 +289,7 @@ export function RunPanel({
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="grid gap-1 text-sm">
                   Planning tokens
@@ -327,9 +332,10 @@ export function RunPanel({
               </label>
             </div>
           )}
-          <label className="grid gap-1 text-sm">
-            Narration
+          <div className="grid gap-1 text-sm">
+            <label htmlFor={`${fields}-narration`}>Narration</label>
             <select
+              id={`${fields}-narration`}
               className="h-9 rounded-md border bg-background px-2"
               value={narration}
               onChange={(event) =>
@@ -339,7 +345,7 @@ export function RunPanel({
               <option value="captions_only">Captions only</option>
               <option value="uploaded">Upload narration</option>
             </select>
-          </label>
+          </div>
           {narration === "uploaded" && (
             <label className="grid gap-1 text-sm">
               {duration}s WAV narration in {language === "id" ? "Indonesian" : "English"}

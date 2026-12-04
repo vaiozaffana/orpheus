@@ -27,6 +27,16 @@ The command prints an asset UUID after the video passes media checks and is atta
 
 For the M1 gate, set `M1_SMOKE_DATABASE_URL` to a disposable migrated PostgreSQL database. Run `uv run --all-packages --all-groups python scripts/smoke_m1.py /tmp/<new-evidence-dir>` from the repository root. It creates two test accounts, renders a 30-second project and writes `verified.mp4` after checking ownership and download headers. The renderer also validates stream metadata, full decode, and animated sample frames before publishing.
 
+## Run M2 fixture production
+
+Use disposable PostgreSQL and Redis instances and an isolated absolute `STORAGE_FIXTURE_DIR`. Configure `NODE_ENV=development`, `STORAGE_BACKEND=fixture`, a random `ORPHEUS_INTERNAL_SECRET` of at least 32 bytes, and the same loopback `ORPHEUS_INTERNAL_URL` in the API and worker. Keep the Chromium and FFmpeg settings from the local rendering section. Apply migrations, then use `pnpm dev`. The development Celery worker runs Beat and two worker processes.
+
+Save a script, open **Prepare fixture video**, and confirm **Start production**. The API returns 202. The project reads the latest run after reload and resumes its SSE cursor. Use **Cancel production** to stop additional work or **Resume production** when a recoverable failure is shown. A successful run links the private MP4.
+
+For the M2 fault gate, set `M2_SMOKE_DATABASE_URL` and `M2_SMOKE_REDIS_URL` to the isolated runtime URLs and create a new evidence directory. Start the API and launch the fault worker in place of the ordinary worker with `uv run --all-packages --all-groups python scripts/smoke_m2.py <evidence-dir> --fault-worker`. Run the same command without `--fault-worker` in a separate shell. The script creates disposable accounts, exercises duplicate delivery and worker loss, checks resumed scenes and cancel, and saves the verified download.
+
+Inspect the run ID and event sequence when debugging progress. Correlate job operations with the agent inbox, provider task ID, MCP invocation key, and outbox attempts. Expired leases become eligible for dispatch. Keep the database and artifact directory available when restarting the worker.
+
 ## Failure or interruption
 
 Inspect Git and application state before restarting. Preserve changes and commits; update status with actual evidence and blockers. Resume the same milestone branch. Fix regressions without rewriting shared history; do not mark a failed or untested gate passed. Report missing credentials, licenses or unsupported integrations; never bypass safety controls. For exposed credentials or unexpected live calls, stop affected work, notify the operator and follow approved rotation/recovery procedures.

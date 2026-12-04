@@ -26,6 +26,10 @@ async function main() {
   const work = await mkdtemp(join(tmpdir(), "orpheus-render-"));
   const { cancel, cancelSignal } = makeCancelSignal();
   const timeout = setTimeout(cancel, 420_000);
+  const parent = process.ppid;
+  const parentWatch = setInterval(() => {
+    if (process.ppid !== parent) cancel();
+  }, 1_000);
   process.once("SIGTERM", cancel);
   try {
     const serveUrl = await bundle({
@@ -78,6 +82,7 @@ async function main() {
     );
   } finally {
     clearTimeout(timeout);
+    clearInterval(parentWatch);
     process.off("SIGTERM", cancel);
     await rm(work, { recursive: true, force: true });
   }

@@ -1,12 +1,12 @@
 # Orpheus — Implementation Status
 
-Current milestone is M1. Live paid calls remain disabled.
+Current milestone is M2. Live paid calls remain disabled.
 
 | Milestone | Branch                             | Gate status  | Evidence / blockers                                                                          |
 | --------- | ---------------------------------- | ------------ | -------------------------------------------------------------------------------------------- |
 | M0        | `m0/repository-and-infrastructure` | PASSED       | Workspace checks, isolated migrations and worker delivery, and browser proxy smoke passed.   |
 | M1        | `m1/projects-and-renderer`         | PASSED       | Local 30-second H.264 MP4 rendered, decoded and downloaded by owner. Second account got 404. |
-| M2        | `m2/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                            |
+| M2        | `m2/durable-orchestration`         | PASSED       | Fixture MP4, worker recovery, HTTP protocol handoffs, SSE replay, and cancellation verified. |
 | M3        | `m3/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                            |
 | M4        | `m4/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                            |
 | M5        | `m5/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                            |
@@ -46,6 +46,15 @@ Branch names are suggested defaults; record actual branch names if different.
 - Chromium passed guarded routes, project creation, settings, two revisions, direct reload, account isolation and deletion through the web proxy. Each of the three compositions produced a distinct sample frame.
 - Fixed the CI bootstrap input to run Moon toolchain setup before pnpm. GitHub Actions execution and live R2 remain unverified. The published demo path uses local fixture storage. Commercial Remotion licensing review remains part of M5.
 
+## M2 durable orchestration
+
+- Started from reviewed and merged M1 at `8dc0351075cceeb5fce8d2b7981c2f7cac6aaf54`. The verified M1 PR head and merge have matching file trees. The hosted M1 Validate job failed during discovery of the pinned uv executable.
+- Added the run, job, usage, scene, event, and outbox schema plus owner-scoped preflight, start, status, cancel, resume, and SSE endpoints. Start creates the run, event, and outbox row in one transaction. On disposable PostgreSQL, `moon run --force db:migration-check db:migrate` reached `0003_orchestration`, a repeat applied no changes, and an existing M1 asset row was preserved.
+- The fixture gate ran on `baad924a20d80605b27bc03da246ba0490579c8e` using FastAPI, Celery, Redis, PostgreSQL, and Remotion. The checkpointed graph used A2A 1.0 and MCP Streamable HTTP. Protocol tests cover discovery, negotiation, streaming and blocking sends, duplicate inputs and conflicting hashes, cross-tenant isolation, and stale fences.
+- `scripts/smoke_m2.py` exercised concurrent duplicate starts, duplicate worker delivery, disconnects before and after A2A acceptance, and worker loss after scene and MP4 persistence. It verified inbox and tool deduplication, recovery of a failed scene, reuse of completed outputs, consecutive SSE events, and cancellation during execution without new scene or render jobs.
+- Chromium confirmed HTTP 202 on Start, SSE progress, reopening the same run after reload, and cancellation. The owner downloaded a 30.000-second H.264 MP4 with 900 frames at 30 fps, 720×1280, and `yuv420p`. Full decode and the motion sample check passed. A second account received HTTP 404 for the run, events, and download.
+- Local workspace checks covered lint, formatting, type checks, and 53 tests. The CI image built locally. The workflow explicitly installs the pinned uv version before syncing Python dependencies. Hosted validation runs on the M2 pull request. M2 used fixture providers and private local storage.
+
 ## Next step
 
-Review M1 at its milestone gate before merging or starting M2. The custom OpenAI-compatible planning gateway and bounded Codex/Claude execution remain mandatory P0 requirements. A2A delegation and MCP Streamable HTTP fixture boundaries belong to M2. PostgreSQL will own durable progress and ambiguous paid outcomes must be reconciled before a retry.
+Review M2 in its pull request. The custom OpenAI-compatible planning gateway and bounded Codex/Claude execution remain mandatory P0 requirements for M3.

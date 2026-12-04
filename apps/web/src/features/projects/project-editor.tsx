@@ -18,6 +18,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { apiClient } from "../../api";
 import { projectQuery, projectsQuery } from "./queries";
+import { RunPanel } from "./run-panel";
 
 const templates = {
   kinetic_typography: "Kinetic typography",
@@ -48,6 +49,11 @@ export function ProjectEditor({ project }: { project: ProjectDetail }) {
       </header>
       <SettingsForm project={project} />
       <ScriptForm key={project.script?.id ?? "empty"} project={project} />
+      <RunPanel
+        key={project.updatedAt + (project.script?.id ?? "")}
+        projectId={project.id}
+        scriptRevisionId={project.script?.id}
+      />
       <section className="grid gap-3 rounded-lg border p-5" aria-labelledby="renders-heading">
         <div className="flex items-center justify-between gap-3">
           <h2 id="renders-heading" className="text-lg font-semibold">

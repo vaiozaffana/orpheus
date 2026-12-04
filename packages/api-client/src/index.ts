@@ -12,6 +12,7 @@ import {
   scriptRevisionSchema,
   type ProjectUpdate,
 } from "@repo/contracts/projects";
+import { preflightSchema, runAcceptedSchema, runSchema } from "@repo/contracts/runs";
 import axios, { type AxiosInstance, type AxiosRequestConfig } from "axios";
 
 export type ApiClient = { baseUrl: string };
@@ -157,6 +158,55 @@ export async function deleteProject(client: ApiClient, id: string) {
 
 export function assetDownloadUrl(client: ApiClient, id: string) {
   return `${client.baseUrl}/assets/${encodeURIComponent(id)}/download`;
+}
+
+export async function fetchLatestRun(client: ApiClient, projectId: string, signal?: AbortSignal) {
+  const path = `/projects/${encodeURIComponent(projectId)}/runs/latest`;
+  const data = await request(client, path, "Failed to load production status.", { signal }, true);
+  return runSchema.nullable().parse(data);
+}
+
+export async function preflightRun(client: ApiClient, projectId: string, scriptRevisionId: string) {
+  const path = `/projects/${encodeURIComponent(projectId)}/preflight`;
+  const data = await request(
+    client,
+    path,
+    "Failed to prepare the fixture run.",
+    { method: "POST", data: { scriptRevisionId } },
+    true,
+  );
+  return preflightSchema.parse(data);
+}
+
+export async function startProductionRun(client: ApiClient, projectId: string, planId: string) {
+  const path = `/projects/${encodeURIComponent(projectId)}/runs`;
+  const data = await request(
+    client,
+    path,
+    "Failed to start production.",
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": planId },
+      data: { planId, confirmed: true },
+    },
+    true,
+  );
+  return runAcceptedSchema.parse(data);
+}
+
+export async function changeRun(client: ApiClient, runId: string, action: "cancel" | "resume") {
+  const data = await request(
+    client,
+    `/runs/${encodeURIComponent(runId)}/${action}`,
+    `Failed to ${action} production.`,
+    { method: "POST" },
+    true,
+  );
+  return runSchema.parse(data);
+}
+
+export function runEventsUrl(client: ApiClient, runId: string, after: number) {
+  return `${client.baseUrl}/runs/${encodeURIComponent(runId)}/events?after=${after}`;
 }
 
 async function request(

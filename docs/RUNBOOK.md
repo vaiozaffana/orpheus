@@ -33,4 +33,4 @@ Inspect Git and application state before restarting. Preserve changes and commit
 
 ## Completion
 
-Review the milestone diff, run the required acceptance gate, update status, commit scoped changes and report the final SHA. Ask for user approval before merging, pushing, removing old branches/worktrees or starting the next milestone.
+Review the milestone diff, run the acceptance gate, update status, and commit scoped changes. Run `changes-verification` in strict mode on the final SHA, then use `create-pr` to push and open or update the milestone pull request for review. Ask for user approval before merging, removing old branches/worktrees, or starting the next milestone.

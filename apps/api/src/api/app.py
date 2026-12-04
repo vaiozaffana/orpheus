@@ -19,6 +19,7 @@ from api.modules.auth.router import router as auth_router
 from api.modules.profile.router import router as profile_router
 from api.modules.projects.assets import router as assets_router
 from api.modules.projects.router import router as projects_router
+from api.modules.runs.router import router as runs_router
 from api.modules.users.router import router as users_router
 from api.schemas import ApiHealthResponse
 from api.settings import Settings
@@ -30,6 +31,12 @@ API_ERROR_CODES = {
     "user_not_found",
     "project_not_found",
     "asset_not_found",
+    "run_not_found",
+    "fixture_unavailable",
+    "stale_preflight",
+    "idempotency_conflict",
+    "run_in_progress",
+    "invalid_run_transition",
 }
 logger = getLogger(__name__)
 
@@ -59,7 +66,7 @@ def create_app(
         allow_origins=settings.client_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "Last-Event-ID"],
     )
 
     @app.middleware("http")
@@ -103,5 +110,6 @@ def create_app(
     app.include_router(profile_router)
     app.include_router(projects_router)
     app.include_router(assets_router)
+    app.include_router(runs_router)
     app.include_router(users_router)
     return app

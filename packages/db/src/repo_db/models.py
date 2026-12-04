@@ -1,7 +1,18 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -127,6 +138,7 @@ class ScriptRevision(Base):
 
 class RenderAsset(Base):
     __tablename__ = "render_assets"
+    __table_args__ = (UniqueConstraint("run_id", name="uq_render_assets_run_id"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     project_id: Mapped[UUID] = mapped_column(
@@ -135,7 +147,122 @@ class RenderAsset(Base):
     script_revision_id: Mapped[UUID] = mapped_column(
         ForeignKey("script_revisions.id", ondelete="CASCADE")
     )
+    run_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("runs.id", ondelete="CASCADE", name="fk_render_assets_run_id")
+    )
     object_key: Mapped[str] = mapped_column(Text, unique=True)
     checksum: Mapped[str] = mapped_column(String(64))
     duration_frames: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class PreflightPlan(Base):
+    __tablename__ = "preflight_plans"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    script_revision_id: Mapped[UUID] = mapped_column(
+        ForeignKey("script_revisions.id", ondelete="CASCADE")
+    )
+    settings: Mapped[dict[str, object]] = mapped_column(JSON)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ProductionRun(Base):
+    __tablename__ = "runs"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "idempotency_key", name="uq_runs_owner_idempotency"),
+        CheckConstraint("progress BETWEEN 0 AND 100", name="ck_runs_progress"),
+        CheckConstraint("progress < 100 OR status = 'succeeded'", name="ck_runs_completion"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    owner_id: Mapped[str] = mapped_column(ForeignKey("User.id", ondelete="CASCADE"))
+    plan_id: Mapped[UUID] = mapped_column(ForeignKey("preflight_plans.id", ondelete="CASCADE"))
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    graph_version: Mapped[str] = mapped_column(String(24), default="fixture-v1")
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    stage: Mapped[str | None] = mapped_column(String(20))
+    progress: Mapped[int] = mapped_column(default=0)
+    last_event_seq: Mapped[int] = mapped_column(default=0)
+    error_code: Mapped[str | None] = mapped_column(String(48))
+    cancel_requested: Mapped[bool] = mapped_column(default=False)
+    fence: Mapped[int] = mapped_column(default=0)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    deadline_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
+
+
+class ProductionScene(Base):
+    __tablename__ = "scenes"
+    __table_args__ = (UniqueConstraint("run_id", "ordinal", name="uq_scenes_run_ordinal"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
+    ordinal: Mapped[int]
+    revision: Mapped[int] = mapped_column(default=1)
+    intent: Mapped[dict[str, object]] = mapped_column(JSON)
+    spec: Mapped[dict[str, object] | None] = mapped_column(JSON)
+    spec_checksum: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+
+
+class RunJob(Base):
+    __tablename__ = "jobs"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    scene_id: Mapped[UUID | None] = mapped_column(ForeignKey("scenes.id", ondelete="CASCADE"))
+    operation_key: Mapped[str] = mapped_column(String(160), unique=True)
+    input_hash: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(28))
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    attempt: Mapped[int] = mapped_column(default=0)
+    fence: Mapped[int] = mapped_column(default=0)
+    provider_job_id: Mapped[str | None] = mapped_column(String(128))
+    result: Mapped[dict[str, object] | None] = mapped_column(JSON)
+    error_code: Mapped[str | None] = mapped_column(String(48))
+
+
+class UsageLedger(Base):
+    __tablename__ = "usage_ledger"
+
+    operation_key: Mapped[str] = mapped_column(
+        ForeignKey("jobs.operation_key", ondelete="CASCADE"), primary_key=True
+    )
+    reserved_microusd: Mapped[int] = mapped_column(default=0)
+    settled_microusd: Mapped[int] = mapped_column(default=0)
+    released_microusd: Mapped[int] = mapped_column(default=0)
+    status: Mapped[str] = mapped_column(String(16), default="reserved")
+    provider: Mapped[str] = mapped_column(String(24), default="fixture")
+
+
+class RunEvent(Base):
+    __tablename__ = "run_events"
+
+    run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    seq: Mapped[int] = mapped_column(primary_key=True)
+    type: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict[str, object]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class RunDispatch(Base):
+    __tablename__ = "outbox"
+
+    run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    dedupe_key: Mapped[str] = mapped_column(String(96), unique=True)
+    state: Mapped[str] = mapped_column(String(16), default="pending")
+    attempts: Mapped[int] = mapped_column(default=0)
+    available_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)

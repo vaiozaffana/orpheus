@@ -162,6 +162,13 @@ async def test_protocol_discovery_and_durable_handoff(engine: Engine) -> None:
         )
         assert stream.headers["content-type"].startswith("text/event-stream")
         assert "TASK_STATE_CANCELED" in stream.text
+        streamed_send = await client.post(
+            rpc_url,
+            json={**envelope, "method": "SendStreamingMessage"},
+            headers={**rpc_headers, "Accept": "text/event-stream"},
+        )
+        assert streamed_send.headers["content-type"].startswith("text/event-stream")
+        assert task["id"] in streamed_send.text and "TASK_STATE_CANCELED" in streamed_send.text
 
         initialize = await client.post(
             mcp_url,
@@ -242,17 +249,14 @@ async def test_protocol_discovery_and_durable_handoff(engine: Engine) -> None:
         execution_scope = actor.model_copy(
             update={"role": "execution", "agent_task_id": agent_task.id, "fence": 7}
         )
-        execution_headers = {
-            **tool_headers,
-            "Authorization": f"Bearer {service_token(SECRET, 'orpheus-mcp', execution_scope)}",
-        }
         manifest = render_scene(intent)
         arguments = {"operation_key": execute.operation_key, "revision": 1, "manifest": manifest}
 
-        async def submit() -> dict[str, object]:
+        async def submit(actor_scope: ServiceScope = execution_scope) -> dict[str, object]:
+            credential = service_token(SECRET, "orpheus-mcp", actor_scope)
             response = await client.post(
                 mcp_url,
-                headers=execution_headers,
+                headers={**tool_headers, "Authorization": f"Bearer {credential}"},
                 json={
                     "jsonrpc": "2.0",
                     "id": 4,
@@ -262,6 +266,10 @@ async def test_protocol_discovery_and_durable_handoff(engine: Engine) -> None:
             )
             return dict(response.json()["result"])
 
+        assert (await submit(execution_scope.model_copy(update={"sub": "somebody-else"})))[
+            "isError"
+        ]
+        assert (await submit(execution_scope.model_copy(update={"fence": 6})))["isError"]
         saved = await submit()
         assert not saved["isError"]
         assert (await submit())["structuredContent"] == saved["structuredContent"]

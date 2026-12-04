@@ -1,5 +1,7 @@
 # Contracts
 
+USS v1 uses the [JSON Schema](../packages/contracts/scene-v1.schema.json) and a [shared fixture](../packages/contracts/fixtures/scene-v1.json). The TypeScript and Python validators also enforce continuous scenes, unique identifiers, and ordered subtitles that fit the video timeline. Native layers are text, shapes, bundled icons and bounded chart data. Asset references must be empty in M1.
+
 Public browser contracts use Zod in `packages/contracts`. FastAPI validates the same boundary with Pydantic models. `packages/api-client` owns credentialed Axios calls and response parsing.
 
 ## Rules

@@ -20,7 +20,13 @@ import {
 import { toast } from "@repo/ui/components/sonner";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
-import { LayoutDashboardIcon, LogOutIcon, MonitorIcon, UserRoundIcon } from "lucide-react";
+import {
+  FolderIcon,
+  LayoutDashboardIcon,
+  LogOutIcon,
+  MonitorIcon,
+  UserRoundIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { meQueryOptions, useLogoutMutation } from "../auth/hooks/use-auth";
 import { ThemeSelector } from "@repo/ui/components/theme-selector";
@@ -45,6 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const navItems = [
     { icon: LayoutDashboardIcon, label: "Dashboard", to: "/" },
+    { icon: FolderIcon, label: "Projects", to: "/projects" },
     { icon: UserRoundIcon, label: "Edit profile", to: "/profile" },
   ] as const;
 

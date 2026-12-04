@@ -17,11 +17,20 @@ from starlette.responses import Response
 from api.dependencies import DatabaseDependency
 from api.modules.auth.router import router as auth_router
 from api.modules.profile.router import router as profile_router
+from api.modules.projects.assets import router as assets_router
+from api.modules.projects.router import router as projects_router
 from api.modules.users.router import router as users_router
 from api.schemas import ApiHealthResponse
 from api.settings import Settings
 
-API_ERROR_CODES = {"unauthorized", "forbidden", "invalid_cursor", "user_not_found"}
+API_ERROR_CODES = {
+    "unauthorized",
+    "forbidden",
+    "invalid_cursor",
+    "user_not_found",
+    "project_not_found",
+    "asset_not_found",
+}
 logger = getLogger(__name__)
 
 
@@ -92,5 +101,7 @@ def create_app(
 
     app.include_router(auth_router)
     app.include_router(profile_router)
+    app.include_router(projects_router)
+    app.include_router(assets_router)
     app.include_router(users_router)
     return app

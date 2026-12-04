@@ -7,6 +7,8 @@ export const apiErrorSchema = z.object({
     "invalid_cursor",
     "validation_error",
     "user_not_found",
+    "project_not_found",
+    "asset_not_found",
   ]),
 });
 export type ApiErrorCode = z.output<typeof apiErrorSchema>["error"];

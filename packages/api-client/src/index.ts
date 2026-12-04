@@ -5,6 +5,13 @@ import {
   type ProfileUser,
   type UpdateProfileInput as ProfileUpdateInput,
 } from "@repo/contracts/profile";
+import {
+  projectDetailSchema,
+  projectListSchema,
+  projectSchema,
+  scriptRevisionSchema,
+  type ProjectUpdate,
+} from "@repo/contracts/projects";
 import axios, { type AxiosInstance, type AxiosRequestConfig } from "axios";
 
 export type ApiClient = { baseUrl: string };
@@ -78,6 +85,78 @@ export async function updateCurrentUserProfile(client: ApiClient, input: UpdateP
     true,
   );
   return profileResponseSchema.parse(data).user;
+}
+
+export async function fetchProjects(client: ApiClient, signal?: AbortSignal) {
+  const data = await request(client, "/projects", "Failed to load projects.", { signal }, true);
+  return projectListSchema.parse(data);
+}
+
+export async function createProject(client: ApiClient, title: string) {
+  const data = await request(
+    client,
+    "/projects",
+    "Failed to create the project.",
+    {
+      data: { title },
+      method: "POST",
+    },
+    true,
+  );
+  return projectSchema.parse(data);
+}
+
+export async function fetchProject(client: ApiClient, id: string, signal?: AbortSignal) {
+  const data = await request(
+    client,
+    `/projects/${encodeURIComponent(id)}`,
+    "Failed to load the project.",
+    { signal },
+    true,
+  );
+  return projectDetailSchema.parse(data);
+}
+
+export async function updateProject(client: ApiClient, id: string, input: ProjectUpdate) {
+  const data = await request(
+    client,
+    `/projects/${encodeURIComponent(id)}`,
+    "Failed to save the settings.",
+    {
+      data: input,
+      method: "PATCH",
+    },
+    true,
+  );
+  return projectSchema.parse(data);
+}
+
+export async function saveProjectScript(client: ApiClient, id: string, content: string) {
+  const data = await request(
+    client,
+    `/projects/${encodeURIComponent(id)}/scripts`,
+    "Failed to save the script.",
+    {
+      data: { content },
+      method: "POST",
+    },
+    true,
+  );
+  return scriptRevisionSchema.parse(data);
+}
+
+export async function deleteProject(client: ApiClient, id: string) {
+  await request(
+    client,
+    `/projects/${encodeURIComponent(id)}`,
+    "Failed to delete the project.",
+    { method: "DELETE" },
+    true,
+  );
+}
+
+export function assetDownloadUrl(client: ApiClient, id: string) {
+  return `${client.baseUrl}/assets/${encodeURIComponent(id)}/download`;
 }
 
 async function request(

@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     )
     session_cookie_secure: bool | None = Field(default=None, alias="SESSION_COOKIE_SECURE")
     demo_mode: bool = Field(default=False, alias="DEMO_MODE")
+    storage_backend: Literal["fixture", "r2"] = Field(default="fixture", alias="STORAGE_BACKEND")
+    storage_fixture_dir: str = Field(default="", alias="STORAGE_FIXTURE_DIR")
 
     @field_validator("database_url")
     @classmethod

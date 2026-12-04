@@ -1,0 +1,24 @@
+{
+  "name": "@repo/renderer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node src/render.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "@repo/contracts": "workspace:*",
+    "@repo/storage": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
+  }
+}

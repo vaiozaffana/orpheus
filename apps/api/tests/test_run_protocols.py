@@ -1,3 +1,4 @@
+from asyncio import create_task, sleep
 from datetime import UTC, timedelta
 from uuid import uuid4
 
@@ -111,18 +112,19 @@ async def test_protocol_discovery_and_durable_handoff(engine: Engine) -> None:
             trace_id=run.id,
         )
         payload = message.model_dump(mode="json")
+        params: dict[str, object] = {
+            "message": {
+                "messageId": str(uuid4()),
+                "role": "ROLE_USER",
+                "parts": [{"mediaType": "application/json", "data": payload}],
+            },
+            "configuration": {"returnImmediately": True},
+        }
         envelope = {
             "jsonrpc": "2.0",
             "id": 1,
             "method": "SendMessage",
-            "params": {
-                "message": {
-                    "messageId": str(uuid4()),
-                    "role": "ROLE_USER",
-                    "parts": [{"mediaType": "application/json", "data": payload}],
-                },
-                "configuration": {"returnImmediately": True},
-            },
+            "params": params,
         }
         first = await client.post(rpc_url, json=envelope, headers=rpc_headers)
         task = first.json()["result"]["task"]
@@ -140,10 +142,19 @@ async def test_protocol_discovery_and_durable_handoff(engine: Engine) -> None:
         read = {"jsonrpc": "2.0", "id": 2, "method": "GetTask", "params": {"id": task["id"]}}
         assert "error" in (await client.post(rpc_url, json=read, headers=wrong_headers)).json()
         assert (await client.post(rpc_url, json=read, headers=rpc_headers)).json()["result"] == task
+        blocking_params = {**params, "configuration": {"returnImmediately": False}}
+        # The accepted message remains the same across blocking and nonblocking requests.
+        payload["trace_id"] = str(run.id)
+        pending = create_task(
+            client.post(rpc_url, json={**envelope, "params": blocking_params}, headers=rpc_headers)
+        )
+        await sleep(0.1)
+        assert not pending.done()
         cancelled = await client.post(
             rpc_url, json={**read, "method": "CancelTask"}, headers=rpc_headers
         )
         assert cancelled.json()["result"]["status"]["state"] == "TASK_STATE_CANCELED"
+        assert (await pending).json()["result"]["task"]["status"]["state"] == "TASK_STATE_CANCELED"
         stream = await client.post(
             rpc_url,
             json={**read, "method": "SubscribeToTask"},

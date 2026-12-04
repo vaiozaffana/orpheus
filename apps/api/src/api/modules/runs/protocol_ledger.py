@@ -9,6 +9,7 @@ from repo_db.models import (
     PreflightPlan,
     ProductionRun,
     ProductionScene,
+    Project,
     RunDispatch,
     RunJob,
     UsageLedger,
@@ -30,15 +31,18 @@ def hash_value(value: object) -> str:
     return sha256(data.encode()).hexdigest()
 
 
-def graph_scope(database: Session, scope: ServiceScope) -> ProductionRun:
-    run = lock_run(database, scope.run_id)
+def graph_scope(database: Session, scope: ServiceScope, *, mutate: bool = True) -> ProductionRun:
+    run = lock_run(database, scope.run_id) if mutate else database.get(ProductionRun, scope.run_id)
     if (
         run is None
         or scope.role != "graph"
         or scope.agent_task_id is not None
         or scope.sub != run.owner_id
-        or scope.fence != run.fence
+        or (mutate and scope.fence != run.fence)
     ):
+        raise HandoffRejected
+    project = database.get(Project, run.project_id)
+    if project is None or project.deleted_at is not None:
         raise HandoffRejected
     return run
 
@@ -126,9 +130,11 @@ def accept(
     return task
 
 
-def find_task(database: Session, scope: ServiceScope, skill: Skill, task_id: UUID) -> AgentTask:
-    run = graph_scope(database, scope)
-    task = database.get(AgentTask, task_id, with_for_update=True, populate_existing=True)
+def find_task(
+    database: Session, scope: ServiceScope, skill: Skill, task_id: UUID, *, mutate: bool = False
+) -> AgentTask:
+    run = graph_scope(database, scope, mutate=mutate)
+    task = database.get(AgentTask, task_id, with_for_update=mutate, populate_existing=True)
     if task is None or task.run_id != run.id or task.owner_id != scope.sub or task.skill != skill:
         raise HandoffRejected
     return task

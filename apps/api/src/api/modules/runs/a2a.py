@@ -1,4 +1,4 @@
-from asyncio import sleep, to_thread
+from asyncio import sleep, timeout, to_thread
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from time import monotonic
@@ -11,7 +11,15 @@ from a2a.server.request_handlers import RequestHandler
 from a2a.server.routes.agent_card_routes import create_agent_card_routes
 from a2a.server.routes.jsonrpc_routes import create_jsonrpc_routes
 from a2a.types import a2a_pb2 as types
-from a2a.utils.errors import InvalidParamsError, TaskNotFoundError, UnsupportedOperationError
+from a2a.utils.errors import (
+    ContentTypeNotSupportedError,
+    InternalError,
+    InvalidParamsError,
+    PushNotificationNotSupportedError,
+    TaskNotCancelableError,
+    TaskNotFoundError,
+    UnsupportedOperationError,
+)
 from google.protobuf.json_format import MessageToDict, ParseDict  # type: ignore[import-untyped]
 from google.protobuf.struct_pb2 import Value  # type: ignore[import-untyped]
 from repo_db.models import AgentTask
@@ -31,6 +39,7 @@ STATES = {
     "failed": types.TASK_STATE_FAILED,
     "canceled": types.TASK_STATE_CANCELED,
 }
+IN_FLIGHT = (types.TASK_STATE_WORKING, types.TASK_STATE_SUBMITTED)
 
 
 def as_task(task: AgentTask) -> types.Task:
@@ -59,8 +68,18 @@ class FixtureAgent(RequestHandler):
 
     def accept(self, request: types.SendMessageRequest, scope: ServiceScope) -> types.Task:
         message = request.message
-        if message.task_id or message.context_id or len(message.parts) != 1:
+        if (
+            message.task_id
+            or message.context_id
+            or len(message.parts) != 1
+            or message.role != types.ROLE_USER
+        ):
             raise InvalidParamsError("Supply one versioned handoff part.")
+        if request.configuration.HasField("task_push_notification_config"):
+            raise PushNotificationNotSupportedError
+        accepted_modes = request.configuration.accepted_output_modes
+        if accepted_modes and "application/json" not in accepted_modes:
+            raise ContentTypeNotSupportedError
         part = message.parts[0]
         if not part.HasField("data") or part.media_type != "application/json":
             raise InvalidParamsError("Supply one JSON data part.")
@@ -75,8 +94,10 @@ class FixtureAgent(RequestHandler):
     def retrieve(self, task_id: str, scope: ServiceScope, cancel: bool = False) -> types.Task:
         try:
             with self.factory().begin() as database:
-                task = ledger.find_task(database, scope, self.skill, UUID(task_id))
+                task = ledger.find_task(database, scope, self.skill, UUID(task_id), mutate=cancel)
                 if cancel:
+                    if task.status in ("completed", "failed"):
+                        raise TaskNotCancelableError
                     ledger.cancel_task(database, task)
                 return as_task(task)
         except ValueError:
@@ -85,7 +106,18 @@ class FixtureAgent(RequestHandler):
     async def on_message_send(
         self, params: types.SendMessageRequest, context: ServerCallContext
     ) -> types.Task:
-        return await to_thread(self.accept, params, internal_scope.get())
+        scope = internal_scope.get()
+        task = await to_thread(self.accept, params, scope)
+        if params.configuration.return_immediately:
+            return task
+        try:
+            async with timeout(25):
+                while task.status.state in IN_FLIGHT:
+                    await sleep(0.5)
+                    task = await to_thread(self.retrieve, task.id, scope)
+        except TimeoutError:
+            raise InternalError("Task remains in progress.", data={"taskId": task.id}) from None
+        return task
 
     async def on_get_task(
         self, params: types.GetTaskRequest, context: ServerCallContext
@@ -100,7 +132,7 @@ class FixtureAgent(RequestHandler):
     async def updates(self, task: types.Task, scope: ServiceScope) -> AsyncGenerator[Event]:
         yield task
         deadline = monotonic() + 25
-        while task.status.state in (types.TASK_STATE_WORKING, types.TASK_STATE_SUBMITTED):
+        while task.status.state in IN_FLIGHT:
             if monotonic() >= deadline:
                 return
             await sleep(0.5)

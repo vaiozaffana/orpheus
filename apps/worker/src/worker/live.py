@@ -261,6 +261,11 @@ class LiveTask:
                 if choice.finish_reason != "stop":
                     raise AiError("planning_output_invalid")
                 draft = Draft.model_validate_json(choice.message.content)
+                if any(
+                    key in scene.text or key in (scene.visual_direction or "")
+                    for scene in draft.scenes
+                ):
+                    raise AiError("planning_output_invalid")
                 validate_storyboard(draft.scenes, script, frames, scene_cap)
             except ValidationError:
                 if not retry:

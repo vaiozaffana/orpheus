@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import sys
 from datetime import UTC, timedelta
 from pathlib import Path
@@ -156,8 +157,10 @@ def setup_task(skill: Skill, calls: int = 1) -> live.LiveTask:
     return live.LiveTask(factory, settings, claimed, limits, handoff)
 
 
+@pytest.mark.parametrize("echoes_key", [False, True])
 def test_planner_repairs_once_with_same_model_and_credential(
     monkeypatch: pytest.MonkeyPatch,
+    echoes_key: bool,
 ) -> None:
     task = setup_task("plan_scenes")
     prompts: list[dict[str, object]] = []
@@ -184,9 +187,12 @@ def test_planner_repairs_once_with_same_model_and_credential(
         )
         assert payload["model"] == "selected-model"
         prompts.append(payload)
-        if len(prompts) == 1:
+        if len(prompts) == 1 and not echoes_key:
             raise AiError("planning_incompatible")
-        encoded = json.dumps({"scenes": [scene.model_dump()]})
+        output = scene.model_dump()
+        if len(prompts) == 1:
+            output["visual_direction"] = key
+        encoded = json.dumps({"scenes": [output]})
         return {
             "choices": [{"finish_reason": "stop", "message": {"content": encoded}}],
             "usage": {"prompt_tokens": 200, "completion_tokens": 110},
@@ -203,7 +209,8 @@ def test_planner_repairs_once_with_same_model_and_credential(
     with task.factory() as database:
         ledger = database.get(UsageLedger, task.key)
         assert ledger is not None and ledger.calls_started == 2
-        assert ledger.tokens_reserved == 8192 and ledger.tokens_reported == 310
+        assert ledger.tokens_reserved == 8192
+        assert ledger.tokens_reported == (620 if echoes_key else 310)
 
 
 def test_codex_kind_validation_and_bounded_repair(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -240,10 +247,12 @@ def test_worker_loss_with_inflight_usage_never_replays() -> None:
         assert ledger and ledger.status == "outcome_unknown" and ledger.calls_started == 1
 
 
-def test_cli_isolated_environment_and_structured_result(tmp_path: Path) -> None:
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_cli_isolated_environment_and_structured_result(tmp_path: Path, disconnect: bool) -> None:
     executable = tmp_path / "fake-codex"
+    started = tmp_path / "fake-codex.pid"
     executable.write_text(f"""#!{sys.executable}
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 assert 'OPENAI_API_KEY' not in os.environ and 'DATABASE_URL' not in os.environ
 if '--version' in sys.argv:
@@ -254,7 +263,11 @@ else:
     for argument in ('--ephemeral', '--ignore-user-config', '--strict-config', 'read-only'):
         assert argument in sys.argv
     assert sys.stdin.read() == 'approved scene'
-    print(json.dumps({{'type': 'turn.completed', 'usage': {{'input_tokens': 30, 'output_tokens': 10}}}}))
+    if {disconnect!r}:
+        Path({str(started)!r}).write_text(str(os.getpid()))
+        time.sleep(30)
+    usage = {{'input_tokens': 30, 'output_tokens': 10}}
+    print(json.dumps({{'type': 'turn.completed', 'usage': usage}}))
     Path(sys.argv[sys.argv.index('-o') + 1]).write_text(json.dumps({{
         'scene_json': '{{"schema_version": 1}}', 'needs_replan': False
     }}))
@@ -264,7 +277,12 @@ else:
         str(executable),
         {"CODEX_HOME": str(tmp_path / "isolated-auth")},
         RunnerRequest(owner="operator", binding="private-runner", prompt="approved scene"),
-        lambda: True,
+        lambda: not started.exists(),
     )
-    assert reply.output == '{"schema_version": 1}' and reply.error is None
-    assert reply.tokens_reported == 40
+    if disconnect:
+        assert reply.error == "codex_outcome_unknown"
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(started.read_text()), 0)
+    else:
+        assert reply.output == '{"schema_version": 1}' and reply.error is None
+        assert reply.tokens_reported == 40

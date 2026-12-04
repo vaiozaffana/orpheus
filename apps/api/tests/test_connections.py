@@ -135,8 +135,11 @@ async def test_connections_are_owner_scoped_and_rotation_invalidates_preflight(
     )
     calls: list[tuple[str, str, str]] = []
 
-    def discover(_settings: object, base: str, key: str, path: str, timeout: float) -> None:
+    def discover(
+        _settings: object, base: str, key: str, path: str, timeout: float
+    ) -> dict[str, object] | None:
         calls.append((base, path, key))
+        return {"data": [{"id": key}, {"id": "isolated-model"}]} if base == OTHER else None
 
     monkeypatch.setattr(connection_routes, "gateway_request", discover)
     monkeypatch.setattr(
@@ -170,10 +173,25 @@ async def test_connections_are_owner_scoped_and_rotation_invalidates_preflight(
         assert (await other.get(f"/connections/{planner}/models")).status_code == 404
         assert (await owner.get(f"/connections/{planner}/models")).json() is None
         assert calls == [(BASE, "models", KEY)]
+        second = await owner.post(
+            "/connections",
+            json={
+                **body,
+                "name": "Separate gateway",
+                "baseUrl": OTHER,
+                "apiKey": "separate-secret",
+                "modelId": "isolated-model",
+            },
+        )
+        assert second.status_code == 201
+        assert (await owner.get(f"/connections/{second.json()['id']}/models")).json() == [
+            "isolated-model"
+        ]
+        assert calls[-1] == (OTHER, "models", "separate-secret")
 
         with factory() as session:
             stored = session.scalar(
-                select(Connection).where(Connection.provider == "openai_compatible")
+                select(Connection).where(Connection.model_id == "configured-model")
             )
             assert stored is not None and stored.credential and KEY not in stored.credential
 
@@ -193,7 +211,7 @@ async def test_connections_are_owner_scoped_and_rotation_invalidates_preflight(
         assert (await owner.patch(url, json={"baseUrl": OTHER})).status_code == 409
         rotated = await owner.patch(url, json={"baseUrl": OTHER, "apiKey": NEXT_KEY})
         assert rotated.json()["revision"] == 2 and NEXT_KEY not in rotated.text
-        assert (await owner.get(f"{url}/models")).json() is None
+        assert (await owner.get(f"{url}/models")).json() == ["isolated-model"]
         assert calls[-1] == (OTHER, "models", NEXT_KEY)
         start = await owner.post(
             f"{path}/runs",

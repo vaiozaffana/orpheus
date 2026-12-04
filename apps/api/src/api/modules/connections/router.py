@@ -296,6 +296,7 @@ def discover(settings: Settings, connection: Connection) -> list[str] | None:
             if isinstance(entry, dict)
             and isinstance(entry.get("id"), str)
             and 0 < len(entry["id"]) <= 180
+            and secret not in entry["id"]
         )
     )
 

@@ -3,7 +3,7 @@
 > Status: proposed MVP specification, not an implemented application.  
 > Target: local-first/private MVP with existing multi-user boundaries; public SaaS deferred pending harness authorization and isolation review.  
 > Product name: `orpheus` (existing repository).  
-> Core stack: React/Vite + TanStack Router/Query/Form + FastAPI + LangGraph + standalone planning LLM (custom OpenAI-compatible gateway) + execution harness adapters (Codex / Claude Code) + A2A + MCP Streamable HTTP + PostgreSQL + Celery/Redis + Remotion/FFmpeg.
+> Core stack: React/Vite + TanStack Router/Query/Form + FastAPI + LangGraph + standalone planning LLM (custom OpenAI-compatible gateway) + Codex execution harness + A2A + MCP Streamable HTTP + PostgreSQL + Celery/Redis + Remotion/FFmpeg.
 
 ## 0. Instructions for Codex
 
@@ -33,7 +33,7 @@ Build an autonomous content production studio for nontechnical creators: **From 
 ### MVP (P0)
 
 - Account/session, project dashboard, project isolation, AI connection settings.
-- Hybrid AI architecture: standalone text/reasoning models for planning via one custom OpenAI-compatible adapter (BYOK), and fixture/Codex execution harnesses followed by Claude Code / Claude Agent SDK subject to permitted authentication. No standalone image/video inference or broad model catalog in P0. Local/private deployment first.
+- Hybrid AI architecture: standalone text/reasoning models for planning via one custom OpenAI-compatible adapter (BYOK), and fixture/Codex execution harnesses. No standalone image/video inference or broad model catalog in P0. Local/private deployment first.
 - Internal A2A task delegation and MCP Streamable HTTP tool access with durable handoffs, scoped authorization and recovery (section 6A).
 - Topic discovery: Trending, Emerging, Underrated, Evergreen, plus manual topic. Display source links, timestamps and confidence; no invented metrics.
 - Auto-generated editable script or manual script; explicit confirmation before production.
@@ -89,7 +89,7 @@ flowchart LR
     CAP --> PL[Standalone planning model adapter]
     PL --> OR[Custom OpenAI-compatible BYOK]
     CAP --> AD[Execution harness adapters]
-    AD --> EXT[Isolated Codex or Claude runner]
+    AD --> EXT[Isolated Codex]
     LG --> A2A[Internal A2A agent endpoints]
     A2A --> MCP[Internal MCP Streamable HTTP tools]
     MCP --> SEARCH[Tavily / Exa adapters]
@@ -203,9 +203,9 @@ Boundary rules: API owns HTTP and authorization; worker owns graph execution. Ne
 
 ### 4.1 Scope and runtime ownership
 
-LangGraph owns deterministic sequencing, checkpointing, approvals, retries and state. Standalone remote LLMs perform planning/reasoning; the harness is a bounded executor of approved production tasks, not a planner or second unrestricted orchestrator. Use one generic OpenAI-compatible planning adapter with owner-configured endpoint and model bindings. No local inference server, standalone media generation API or large model catalog in P0. No GPU required for native motion graphics. Codex is the first live vertical slice; Claude is the second compatible adapter after policy and SDK verification. Other harnesses are post-MVP. FixtureHarness is mandatory and makes CI independent of subscriptions, network and paid inference.
+LangGraph owns deterministic sequencing, checkpointing, approvals, retries and state. Standalone remote LLMs perform planning/reasoning; the harness is a bounded executor of approved production tasks, not a planner or second unrestricted orchestrator. Use one generic OpenAI-compatible planning adapter with owner-configured endpoint and model bindings. No local inference server, standalone media generation API or large model catalog in P0. No GPU required for native motion graphics. Codex is the only live execution harness in P0. FixtureHarness is mandatory and makes CI independent of subscriptions, network and paid inference.
 
-Use the official Codex Python SDK (verify `openai-codex` release and Python compatibility) or `codex exec` non-interactive mode if that is simpler and supported. Use the official Claude Agent SDK for authorized API-key/cloud-provider authentication, or the unmodified Claude Code CLI for permitted user-operated local execution. Pick exactly one implementation path per adapter after a small spike. Do not invent SDK calls or assume the two interfaces are identical. Pin versions; record supported capabilities and auth mode. Do not emulate provider login or use undocumented endpoints.
+Use the official Codex Python SDK (verify `openai-codex` release and Python compatibility) or `codex exec` non-interactive mode if that is simpler and supported. Pick exactly one implementation path per adapter after a small spike. Do not invent SDK calls or assume the two interfaces are identical. Pin versions; record supported capabilities and auth mode. Do not emulate provider login or use undocumented endpoints.
 
 ### 4.1.1 Standalone planning adapter and execution boundary
 
@@ -241,17 +241,17 @@ Orpheus owns a lightweight planning gateway abstraction inside the existing Pyth
 | Live evidence retrieval                                             | Tavily/Exa controlled adapters                                           |
 | Topic synthesis, script, storyboard, creative direction             | Standalone planning LLM                                                  |
 | Scene intent, timing constraints, production task decomposition     | Standalone planning LLM + deterministic validation                       |
-| Approved scene implementation, manifest generation, bounded repairs | Codex/Claude execution harness                                           |
+| Approved scene implementation, manifest generation, bounded repairs | Codex execution harness                                                  |
 | Media operations and final rendering                                | Trusted Remotion/FFmpeg tools                                            |
 | Semantic QC                                                         | Standalone planning LLM with evidence/metadata; vision only if supported |
 | Technical QC, approvals, routing, budgets, retries                  | Deterministic code + LangGraph                                           |
 
-Freeze a versioned `ProductionPlan` (script revision, scene intents, asset references, style, constraints and acceptance criteria) before harness dispatch. Each `ExecutionTask` contains one approved scene intent, input hashes, allowlisted template/tool IDs, output schema, deadline and execution budget. Harness may generate declarative USS and call approved bounded tools; it must not change the script, creative direction, budget, credentials or graph transitions. Return `ExecutionResult` with validated manifest/asset references, diagnostics and usage; only trusted code persists assets. If a task needs a creative change, return `needs_replan`; LangGraph routes to the standalone planner, validates a new revision and obtains user approval for material changes. No arbitrary generated code in P0. Codex/Claude do not inherently provide image/video generation; native renderer is the supported output path. Keep direct deterministic rendering as an internal fixture/baseline, not a silent substitute for a requested live harness.
+Freeze a versioned `ProductionPlan` (script revision, scene intents, asset references, style, constraints and acceptance criteria) before harness dispatch. Each `ExecutionTask` contains one approved scene intent, input hashes, allowlisted template/tool IDs, output schema, deadline and execution budget. Harness may generate declarative USS and call approved bounded tools; it must not change the script, creative direction, budget, credentials or graph transitions. Return `ExecutionResult` with validated manifest/asset references, diagnostics and usage; only trusted code persists assets. If a task needs a creative change, return `needs_replan`; LangGraph routes to the standalone planner, validates a new revision and obtains user approval for material changes. No arbitrary generated code in P0. Codex does not inherently provide image/video generation; native renderer is the supported output path. Keep direct deterministic rendering as an internal fixture/baseline, not a silent substitute for a requested live harness.
 
 ### 4.2 Authentication and deployment gate
 
 - Local/private MVP: operator installs and authenticates the official harness in its own trusted runtime using the vendor-supported flow. The UI selects an already configured harness binding and shows health; it does not accept subscription cookies, OAuth tokens, auth files or terminal credentials. Use official API-key auth for programmatic integration where required, scoped only to the runner. A harness does not remove inference fees or subscription quotas.
-- Codex account authentication is only for vendor-permitted trusted personal/organizational runners. Never treat one account subscription as a shared SaaS inference pool. Claude Agent SDK integrations should use permitted API-key/cloud credentials. Do not collect, store or intermediate Claude.ai session credentials or offer third-party Claude.ai login. Any subscription use of the unmodified CLI must be explicitly permitted for the actual deployment.
+- Codex account authentication is only for vendor-permitted trusted personal/organizational runners. Never treat one account subscription as a shared SaaS inference pool.
 - A private installation may bind the live runner to one authorized operator only; other users get fixture mode or an actionable unavailable status. Do not let arbitrary accounts access that operator's harness. Keep existing Orpheus sessions and owner checks. Public SaaS, remote companion agents, delegated user sign-in and per-tenant hosted harnesses require a separate approved design, terms review and isolation testing. No shared home directory/auth cache across tenants.
 - Live execution defaults off, including subscription-backed calls. Require explicit operator enablement and run authorization. If permitted auth cannot be verified, ship fixture mode and report the live adapter blocked rather than bypassing limits.
 
@@ -266,7 +266,7 @@ class AgentHarness(Protocol):
 
 Design signatures only, not SDK APIs. `AgentTask` includes task_id, operation_key, run_id, task_kind, prompt_template_version, sanitized input references, output_schema_version, deadline, max_turns (if supported), allowed tools and binding_id. Execution task kinds: scene_implementation, manifest_generation, bounded_scene_repair. Planning task kinds (separate PlanningModel interface): research_synthesis, script_generation, storyboard, scene_intent, semantic_quality_review. `AgentResult` includes execution_id, status, validated output, optional opaque session reference, usage if reported, error_code and timestamps. Normalize events to stage/progress/terminal messages; never stream hidden reasoning, auth data or raw debug logs. Validate with Pydantic; bounded repair (one retry by default) counts against the same quota. No free-form code execution or generated renderer code. Use fresh task sessions by default; resume only a verified session belonging to the same run/binding.
 
-Registry fields: harness_id, adapter_kind (fixture/codex/claude), runtime_version, enabled, owner_binding, verified_at, auth_status, supported_task_kinds, structured_output, cancellation_support, limits, usage_reporting and isolation_status. Health probe distinguishes missing executable, unsupported version, unconfigured auth, unavailable runner, quota exhausted and unknown access; avoid billable probe prompts by default. No model ID required from creators.
+Registry fields: harness_id, adapter_kind (fixture/codex), runtime_version, enabled, owner_binding, verified_at, auth_status, supported_task_kinds, structured_output, cancellation_support, limits, usage_reporting and isolation_status. Health probe distinguishes missing executable, unsupported version, unconfigured auth, unavailable runner, quota exhausted and unknown access; avoid billable probe prompts by default. No model ID required from creators.
 
 ### 4.4 Sandbox and lifecycle
 
@@ -280,7 +280,7 @@ Select independent implemented, healthy, authorized planning and execution bindi
 
 Enforce separate planning token/cost ceilings and execution harness call/time ceilings under one aggregate approved budget. Enforce atomic per-run task invocation limits, bounded repair attempts, wall-clock deadlines and concurrent execution limits. Default to one live task at a time. Provider quota/remaining subscription balance may be unknown; display that fact, not fabricated estimates. For API-billed harness usage or search calls require an enforceable approved cost ceiling or block live calls if cost cannot be bounded; keep conservative reservations in the usage ledger. Subscription-backed tasks require explicit acknowledgement that local call caps are not a guarantee of vendor charges or remaining usage. Report actual usage only if available. Handle auth, quota, permission, invalid schema, timeout, cancellation and unknown outcome as normalized actionable errors.
 
-Proposed additions following existing repo ownership: `apps/worker/src/worker/processors/production/` for graph and task execution; `packages/ai/` only if shared Python contracts/registry logic is genuinely reused, with `planning/base.py`, `planning/openai_compatible.py`, `planning/fixture.py` and `harnesses/base.py`, `fixture.py`, `codex.py`, `claude.py` in the verified Python package layout. Keep runner isolation separate from the API process. Preserve existing package boundaries and Moon/uv registration.
+Proposed additions following existing repo ownership: `apps/worker/src/worker/processors/production/` for graph and task execution; `packages/ai/` only if shared Python contracts/registry logic is genuinely reused, with `planning/base.py`, `planning/openai_compatible.py`, `planning/fixture.py` and `harnesses/base.py`, `fixture.py`, `codex.py` in the verified Python package layout. Keep runner isolation separate from the API process. Preserve existing package boundaries and Moon/uv registration.
 
 ## 5. Research and script generation
 
@@ -366,7 +366,7 @@ flowchart TD
     LG[LangGraph supervisor] -->|A2A task delegation| PA[Planning agent endpoint]
     LG -->|A2A task delegation| EA[Execution agent endpoint]
     PA --> LLM[Custom OpenAI-compatible gateway]
-    EA --> H[Codex or Claude Code adapter]
+    EA --> H[Codex]
     PA -->|MCP Streamable HTTP| MCP[Internal MCP tool server]
     EA -->|MCP Streamable HTTP via approved client| MCP
     MCP --> T[Tavily / Exa / artifact tools]
@@ -392,7 +392,7 @@ Keep a single internal protocol ASGI application (or mount isolated routers unde
 
 - Provide an internal `/mcp` endpoint using SDK-supported Streamable HTTP, not legacy HTTP+SSE transport. Negotiate protocol version during initialization and implement the selected revision's required HTTP behavior, headers, JSON-RPC envelopes and content negotiation. Some older revisions allow GET streams, session IDs and optional event replay; the 2026-07-28 revision removes protocol-level sessions and GET streams. Do not assume either mode universally. Prefer the stable mutually supported revision, documented with a compatibility test. SSE, if returned, is request-scoped or otherwise governed by the negotiated revision.
 - Use standard tool discovery and invocation (`tools/list`, `tools/call`) with typed input schemas and structured output when supported. Tool inventory for P0: `search_topics`, `fetch_source` (only verified provider-supported retrieval), `get_plan_revision`, `get_scene_spec`, `submit_scene_manifest`, `get_asset_metadata`, `enqueue_render`, `get_render_status`. Map these names to existing services/adapters, not duplicated implementation. Expose only the subset necessary for each role. Planning may read research and plan context; execution may read approved scene context and submit bounded manifests. Render scheduling remains authorized by LangGraph; tool handlers enforce state and budget rather than granting the harness arbitrary rendering authority.
-- Planning LLM endpoints need not support native tool calling: LangGraph can act as MCP client and supply normalized tool results to the planner. Codex/Claude adapters may use native MCP configuration if verified; otherwise use a restricted host-side MCP bridge invoked by the adapter. Do not assume CLI/SDK features or permit unrestricted shell, network or filesystem tools. The harness still produces declarative USS, never arbitrary executable code in P0.
+- Planning LLM endpoints need not support native tool calling: LangGraph can act as MCP client and supply normalized tool results to the planner. Codex adapters may use native MCP configuration if verified; otherwise use a restricted host-side MCP bridge invoked by the adapter. Do not assume CLI/SDK features or permit unrestricted shell, network or filesystem tools. The harness still produces declarative USS, never arbitrary executable code in P0.
 - For costly/mutating tools, accept a validated internal operation key in tool arguments or application metadata and use the same durable job ledger as other production work. A JSON-RPC request ID correlates a response; it is not a durable idempotency key. Return a persisted operation reference for long work and expose status retrieval. Stream disconnect does not imply cancellation or failed execution. Reinitialize/reconnect when appropriate; reconcile operations before replay. Do not assume MCP session recovery or event replay is supported.
 - Enforce internal TLS or trusted isolated transport, short-lived service credentials with audience/role/run scope, Origin/Host validation, explicit endpoint allowlists, payload size/time limits, per-tool authorization and audit records. No browser access to MCP/A2A, token passthrough, arbitrary URL fetch, raw database access or provider secrets in tool results. Treat research content/tool output as untrusted data, not instructions. Apply existing SSRF, egress, sandbox and credential policies.
 
@@ -410,7 +410,7 @@ Extend the existing DB/outbox architecture; avoid a second competing task state 
 
 ### 6A.5 Protocol implementation and acceptance gates
 
-M2: implement real internal A2A and MCP transport with deterministic fixture planner/executor/tools; verify SDK version negotiation, cards, task lifecycle, tool discovery, authorization and durable handoffs without paid calls. M3: attach live custom planner and Codex/Claude execution adapters; validate native MCP or host-side bridge support separately. M4: expose Tavily/Exa through scoped MCP research tools, retain provenance and request budgets. M5: fault injection and release hardening. Required tests: drop connection before/after task acceptance; duplicate A2A message with same/different hash; lost task event; expired MCP session where relevant; duplicate tool invocation; process kill after artifact commit but before acknowledgment; stale task/artifact revision; parallel completion order; cancellation during execution; cross-tenant task/tool access; unauthorized tool invocation; unknown external charge; full fixture run via actual HTTP protocol boundaries to valid MP4. Verify no duplicate internal operation, no missing committed artifact, no silent fallback and no skipped graph dependency. Exact-once external billing is not promised; unknown outcomes are surfaced. Track task correlation and recovery metrics in runbook. Do not mark the live integration verified without authorized smoke tests.
+M2: implement real internal A2A and MCP transport with deterministic fixture planner/executor/tools; verify SDK version negotiation, cards, task lifecycle, tool discovery, authorization and durable handoffs without paid calls. M3: attach live custom planner and Codex execution adapters; validate native MCP or host-side bridge support separately. M4: expose Tavily/Exa through scoped MCP research tools, retain provenance and request budgets. M5: fault injection and release hardening. Required tests: drop connection before/after task acceptance; duplicate A2A message with same/different hash; lost task event; expired MCP session where relevant; duplicate tool invocation; process kill after artifact commit but before acknowledgment; stale task/artifact revision; parallel completion order; cancellation during execution; cross-tenant task/tool access; unauthorized tool invocation; unknown external charge; full fixture run via actual HTTP protocol boundaries to valid MP4. Verify no duplicate internal operation, no missing committed artifact, no silent fallback and no skipped graph dependency. Exact-once external billing is not promised; unknown outcomes are surfaced. Track task correlation and recovery metrics in runbook. Do not mark the live integration verified without authorized smoke tests.
 
 ## 7. Universal Scene Specification (USS) v1
 
@@ -586,13 +586,13 @@ Start request: `{"plan_id":"<uuid>","confirmed":true}`; 202 response: `{"run_id"
 
 ### M3 — Standalone planning and execution harness integration
 
-- [ ] Implement fixture harness and authorized Codex adapter first; verify SDK/CLI and auth policy, then add Claude adapter with its own verified auth and permission contract. Add health registry, owner-bound runtime selection and structured result validation. Implement one generic OpenAI-compatible standalone planning adapter and fixture planner; no standalone media APIs or broad model catalog. Test independent credential boundaries and ensure planning never invokes harnesses.
+- [ ] Implement the fixture harness and authorized Codex adapter; verify SDK/CLI and auth policy. Add health registry, owner-bound runtime selection and structured result validation. Implement one generic OpenAI-compatible standalone planning adapter and fixture planner; no standalone media APIs or broad model catalog. Test independent credential boundaries and ensure planning never invokes harnesses.
 - [ ] Implement capability router, estimates/approval, budget reservation and normalized errors; integrate standalone director structured output, approved task handoff to harness + bounded repair.
 - [ ] Connect live planner and harness to the A2A/MCP boundaries; validate supported transport, scoped tools and adapter permissions per section 6A.
 - [ ] Implement uploaded narration and explicit captions-only mode; test language and timing. Defer standalone TTS.
 - [ ] Build custom planning connection settings (base URL, model, API key), optional model discovery, probe/rotation, endpoint security tests, compatible mode cards and preflight review.
 
-**Gate:** fixture and authorized standalone planning model produce a validated plan; authorized Codex executes approved scene tasks into valid USS and real motion graphics; Claude adapter passes contract tests and an authorized smoke test or is explicitly reported blocked. Missing auth/quota gives actionable options; unsupported styles disabled; stale preflight rejected; call caps enforced; sandbox escape, cross-user binding, secret leakage, malformed output, cancellation and uncertain execution tests pass. Live smoke tests require explicit authorization; report skipped otherwise.
+**Gate:** fixture and authorized standalone planning model produce a validated plan; authorized Codex executes approved scene tasks into valid USS and real motion graphics. Missing auth/quota gives actionable options; unsupported styles disabled; stale preflight rejected; call caps enforced; sandbox escape, cross-user binding, secret leakage, malformed output, cancellation and uncertain execution tests pass. Live smoke tests require explicit authorization; report skipped otherwise.
 
 ### M4 — Discovery and script UX
 
@@ -669,7 +669,7 @@ CI must run deterministic tests without network secrets. Integration tests use i
 - [ ] Verify that the user can complete the entire flow without knowing any model name or API terminology.
 - [ ] Document limitations: no cinematic generator, image-based animation, platform credits or auto-publishing in P0; current trends require a live research source; actual vendor charges can exceed an estimate or be nonrefundable.
 
-The custom OpenAI-compatible planning adapter and user-configurable base URL, model and API key are explicit requirements. Other proposed defaults include declarative-only execution boundary, local/private-first deployment, Codex-first adapter ordering, uploaded narration instead of standalone TTS, quota defaults, 30/60-second vertical format, demo-first strategy, existing session authentication, offline storage fixture, Tavily-first search routing and deferred Easy Mode are implementation defaults proposed here, not user-confirmed business decisions. Preserve extensibility. This is a product implementation plan, not evidence of completed milestones. Existing foundation is documented in the repository; no local clone, application test or integration verification was possible during this revision.
+The custom OpenAI-compatible planning adapter and user-configurable base URL, model and API key are explicit requirements. Other proposed defaults include declarative-only execution boundary, local/private-first deployment, Codex as the sole live execution adapter, uploaded narration instead of standalone TTS, quota defaults, 30/60-second vertical format, demo-first strategy, existing session authentication, offline storage fixture, Tavily-first search routing and deferred Easy Mode are implementation defaults proposed here, not user-confirmed business decisions. Preserve extensibility. This is a product implementation plan, not evidence of completed milestones. Existing foundation is documented in the repository; no local clone, application test or integration verification was possible during this revision.
 
 ## 13. Official references to verify during implementation
 
@@ -681,10 +681,8 @@ The custom OpenAI-compatible planning adapter and user-configurable base URL, mo
 - Celery tasks: https://docs.celeryq.dev/en/stable/userguide/tasks.html — idempotency and acknowledgment behavior.
 - OpenAI-compatible client reference: https://github.com/openai/openai-python and https://github.com/openai/openai-python/blob/main/helpers.md — verify Chat Completions and structured output support for each configured endpoint.
 - SSRF prevention: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html — validate custom endpoint destinations and enforce network isolation.
-- Codex SDK: https://learn.chatgpt.com/docs/codex-sdk — verify Python SDK, task execution and permissions.
+- Codex authentication: https://learn.chatgpt.com/docs/auth — official ChatGPT sign-in and headless device authorization.
 - Codex non-interactive mode: https://learn.chatgpt.com/docs/non-interactive-mode — verify CLI flags and automation authentication.
-- Claude Agent SDK: https://code.claude.com/docs/en/agent-sdk/overview — verify Python integration.
-- Claude Code legal and compliance: https://code.claude.com/docs/en/legal-and-compliance — review deployment and authentication restrictions before live execution.
 - Post-MVP media adapters: verify official provider documentation before implementation; no standalone media model integration in P0.
 - Remotion docs: https://www.remotion.dev/docs/ and https://www.remotion.dev/docs/license — rendering API and commercial eligibility.
 - Google Trends alpha: https://developers.google.com/search/apis/trends — optional, restricted access at planning time.

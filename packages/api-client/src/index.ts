@@ -1,3 +1,12 @@
+import {
+  connectionAvailabilitySchema,
+  connectionSchema,
+  modelDiscoverySchema,
+  planningConnectionSchema,
+  planningPatchSchema,
+  type PlanningConnection,
+  type PlanningPatch,
+} from "@repo/contracts/connections";
 import { apiErrorSchema, type ApiErrorCode } from "@repo/contracts/errors";
 import { apiHealthSchema } from "@repo/contracts/health";
 import {
@@ -12,7 +21,14 @@ import {
   scriptRevisionSchema,
   type ProjectUpdate,
 } from "@repo/contracts/projects";
-import { preflightSchema, runAcceptedSchema, runSchema } from "@repo/contracts/runs";
+import {
+  narrationSchema,
+  preflightInputSchema,
+  preflightSchema,
+  runAcceptedSchema,
+  runSchema,
+  type PreflightInput,
+} from "@repo/contracts/runs";
 import axios, { type AxiosInstance, type AxiosRequestConfig } from "axios";
 
 export type ApiClient = { baseUrl: string };
@@ -166,16 +182,124 @@ export async function fetchLatestRun(client: ApiClient, projectId: string, signa
   return runSchema.nullable().parse(data);
 }
 
-export async function preflightRun(client: ApiClient, projectId: string, scriptRevisionId: string) {
+export async function preflightRun(
+  client: ApiClient,
+  projectId: string,
+  input: PreflightInput | string,
+) {
   const path = `/projects/${encodeURIComponent(projectId)}/preflight`;
   const data = await request(
     client,
     path,
-    "Failed to prepare the fixture run.",
-    { method: "POST", data: { scriptRevisionId } },
+    "Failed to prepare production.",
+    {
+      method: "POST",
+      data: preflightInputSchema.parse(
+        typeof input === "string" ? { scriptRevisionId: input } : input,
+      ),
+    },
     true,
   );
   return preflightSchema.parse(data);
+}
+
+export async function uploadProjectNarration(
+  client: ApiClient,
+  projectId: string,
+  language: "id" | "en",
+  file: File,
+) {
+  return narrationSchema.parse(
+    await request(
+      client,
+      `/projects/${encodeURIComponent(projectId)}/narration?language=${language}`,
+      "Failed to upload narration.",
+      { method: "POST", headers: { "Content-Type": "audio/wav" }, data: file },
+      true,
+    ),
+  );
+}
+
+export async function fetchConnectionAvailability(client: ApiClient, signal?: AbortSignal) {
+  return connectionAvailabilitySchema.parse(
+    await request(
+      client,
+      "/connections/availability",
+      "Failed to load AI availability.",
+      { signal },
+      true,
+    ),
+  );
+}
+
+export async function fetchConnections(client: ApiClient, signal?: AbortSignal) {
+  return connectionSchema
+    .array()
+    .parse(await request(client, "/connections", "Failed to load connections.", { signal }, true));
+}
+
+export async function saveConnection(
+  client: ApiClient,
+  input: PlanningConnection | { provider: "codex" },
+) {
+  return connectionSchema.parse(
+    await request(
+      client,
+      "/connections",
+      "Failed to save connection.",
+      {
+        method: "POST",
+        data: input.provider === "codex" ? input : planningConnectionSchema.parse(input),
+      },
+      true,
+    ),
+  );
+}
+
+export async function updateConnection(client: ApiClient, id: string, input: PlanningPatch) {
+  return connectionSchema.parse(
+    await request(
+      client,
+      `/connections/${encodeURIComponent(id)}`,
+      "Failed to update connection.",
+      { method: "PATCH", data: planningPatchSchema.parse(input) },
+      true,
+    ),
+  );
+}
+
+export async function probeConnection(client: ApiClient, id: string) {
+  return connectionSchema.parse(
+    await request(
+      client,
+      `/connections/${encodeURIComponent(id)}/probe`,
+      "Connection test failed.",
+      { method: "POST" },
+      true,
+    ),
+  );
+}
+
+export async function discoverConnectionModels(client: ApiClient, id: string) {
+  return modelDiscoverySchema.parse(
+    await request(
+      client,
+      `/connections/${encodeURIComponent(id)}/models`,
+      "Model discovery failed.",
+      {},
+      true,
+    ),
+  );
+}
+
+export async function disconnectConnection(client: ApiClient, id: string) {
+  await request(
+    client,
+    `/connections/${encodeURIComponent(id)}`,
+    "Failed to disconnect.",
+    { method: "DELETE" },
+    true,
+  );
 }
 
 export async function startProductionRun(client: ApiClient, projectId: string, planId: string) {

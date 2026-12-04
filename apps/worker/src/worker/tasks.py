@@ -36,7 +36,7 @@ def sessions() -> Iterator[sessionmaker[Session]]:
 
 @celery_app.task(name=DISPATCH_TASK_NAME, ignore_result=True)  # type: ignore[untyped-decorator]
 def dispatch_production() -> None:
-    if settings.fixture_enabled:
+    if settings.production_enabled:
         with sessions() as factory:
             dispatch_due(factory, celery_app)
 
@@ -50,7 +50,7 @@ def dispatch_production() -> None:
 )
 def run_production(payload: object) -> None:
     job = RunDelivery.model_validate(payload)
-    if settings.fixture_enabled:
+    if settings.production_enabled:
         with sessions() as factory:
             advance(factory, settings, job.run_id)
 
@@ -60,10 +60,10 @@ def run_production(payload: object) -> None:
     acks_late=True,
     reject_on_worker_lost=True,
     ignore_result=True,
-    time_limit=60,
+    time_limit=205,
 )
 def run_agent_task(payload: object) -> None:
     job = AgentDelivery.model_validate(payload)
-    if settings.fixture_enabled:
+    if settings.production_enabled:
         with sessions() as factory:
             process_agent(factory, settings, job.task_id)

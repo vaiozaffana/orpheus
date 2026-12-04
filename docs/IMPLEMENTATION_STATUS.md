@@ -55,6 +55,10 @@ Branch names are suggested defaults; record actual branch names if different.
 - Chromium confirmed HTTP 202 on Start, SSE progress, reopening the same run after reload, and cancellation. The owner downloaded a 30.000-second H.264 MP4 with 900 frames at 30 fps, 720×1280, and `yuv420p`. Full decode and the motion sample check passed. A second account received HTTP 404 for the run, events, and download.
 - Local workspace checks covered lint, formatting, type checks, and 53 tests. The CI image built locally. The workflow explicitly installs the pinned uv version before syncing Python dependencies. Hosted validation runs on the M2 pull request. M2 used fixture providers and private local storage.
 
-## Next step
+## M3 private Codex execution and standalone planning
 
-Review M2 in its pull request. The custom OpenAI-compatible planning gateway and bounded Codex/Claude execution remain mandatory P0 requirements for M3.
+- Branch `m3/codex-private-harness` starts from reviewed and merged M2 at `f5821cf74b54eb340b32784ab16d507c5b70faab`. The M2 Validate job passed.
+- Added revisioned BYOK connections, an independently bound OAuth-backed Codex runner, native-motion preflight with usage acknowledgement, and paid operation limits and recovery. The worker bridges A2A and MCP with the same owner and fence checks and validates USS before publishing. Fixture production still uses deterministic adapters.
+- Added owner-scoped WAV upload, language and duration validation, and AAC muxing. Captions remain tied to the scene timeline with estimated timing. The private runtime setup is in the [runbook](RUNBOOK.md#run-m3-private-production).
+- Local workspace verification passed lint, formatting, architecture and environment checks, type checks, 73 tests, application builds, and the Cloudflare bundle dry run. Disposable PostgreSQL applied `0004_ai_connections` twice and preserved the pre-existing M1 asset. The M2 backend regression produced a private 900-frame H.264 MP4 and passed fault recovery, SSE replay, and cancellation.
+- Gate `IN_PROGRESS`. The operator authorized one live smoke and is preparing the private Codex runtime and BYOK connection. Provider execution requires those bindings to be active.

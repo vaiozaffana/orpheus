@@ -2,7 +2,8 @@ from typing import Annotated, Literal
 from urllib.parse import urlparse
 
 from pydantic import BeforeValidator, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import NoDecode, SettingsConfigDict
+from repo_ai.config import AiSettings
 
 
 def split_origins(value: object) -> object:
@@ -11,7 +12,7 @@ def split_origins(value: object) -> object:
     return value
 
 
-class Settings(BaseSettings):
+class Settings(AiSettings):
     model_config = SettingsConfigDict(
         env_file=("../../.env", ".env"),
         env_file_encoding="utf-8",

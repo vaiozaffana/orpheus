@@ -5,7 +5,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = []
 
 [tool.uv.workspace]
-members = ["apps/api", "apps/worker", "packages/db", "packages/queue"]
+members = ["apps/api", "apps/worker", "packages/ai", "packages/db", "packages/queue"]
 
 [tool.ruff]
 line-length = 100

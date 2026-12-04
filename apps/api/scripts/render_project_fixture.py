@@ -10,10 +10,10 @@ from pydantic import BaseModel, Field
 from repo_db import create_engine, create_session_factory
 from repo_db.models import Project, RenderAsset
 from repo_queue.fixture import plan_scenes, render_scene, subtitle_cue
+from repo_queue.scene import SceneManifest
 from sqlalchemy import select
 
 from api.modules.projects.assets import fixture_object_path
-from api.modules.projects.scene import SceneManifest
 from api.modules.projects.service import latest_script
 from api.settings import Settings
 

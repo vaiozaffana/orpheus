@@ -74,10 +74,14 @@ def finish_run(
             update(UsageLedger)
             .where(
                 UsageLedger.operation_key.in_(open_jobs),
-                UsageLedger.provider == "fixture",
                 UsageLedger.status == "reserved",
             )
             .values(status="released", released_microusd=UsageLedger.reserved_microusd)
+        )
+        database.execute(
+            update(UsageLedger)
+            .where(UsageLedger.operation_key.in_(open_jobs), UsageLedger.status == "invoking")
+            .values(status="outcome_unknown")
         )
         database.execute(
             update(RunJob)

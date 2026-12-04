@@ -7,7 +7,14 @@ from subprocess import PIPE, Popen, TimeoutExpired
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
-from repo_db.models import PreflightPlan, ProductionRun, RenderAsset, RunJob, UsageLedger
+from repo_db.models import (
+    NarrationAsset,
+    PreflightPlan,
+    ProductionRun,
+    RenderAsset,
+    RunJob,
+    UsageLedger,
+)
 from repo_db.production import append_event, finish_run, require_running
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -70,6 +77,20 @@ def render_file(
             raise ValueError("The render manifest is missing.")
         manifest = job.result
         key = f"projects/{run.project_id}/runs/{run.id}/{job.input_hash}.mp4"
+        audio_path = None
+        if manifest.get("audio") == "uploaded":
+            refs = manifest.get("asset_refs")
+            if not isinstance(refs, list) or len(refs) != 1:
+                raise ValueError("Invalid narration reference.")
+            narration = database.get(NarrationAsset, UUID(refs[0]))
+            if narration is None or narration.project_id != run.project_id:
+                raise ValueError("The approved narration is unavailable.")
+            audio_path = directory / f"narration-{narration.id}"
+            if audio_path.is_symlink() or not audio_path.is_file():
+                raise ValueError("The approved narration is unavailable.")
+            with audio_path.open("rb") as file:
+                if file_digest(file, "sha256").hexdigest() != narration.checksum:
+                    raise ValueError("The approved narration changed.")
         job.status = "running"
         job.attempt += 1
         job.fence = fence
@@ -83,7 +104,10 @@ def render_file(
         with TemporaryDirectory(prefix="orpheus-run-") as temporary:
             source = Path(temporary) / "manifest.json"
             source.write_text(json.dumps(manifest), encoding="utf-8")
-            if run_renderer(["src/render.ts", str(source), key], directory, factory, run_id, fence):
+            args = ["src/render.ts", str(source), key]
+            if audio_path:
+                args.append(str(audio_path))
+            if run_renderer(args, directory, factory, run_id, fence):
                 raise ValueError("Fixture rendering failed.")
     with factory.begin() as database:
         run = require_running(database, run_id, fence)
@@ -91,7 +115,10 @@ def render_file(
             run.stage = "qc"
             run.progress = max(run.progress, 94)
             append_event(database, run, "stage.started", stage=run.stage, progress=run.progress)
-    if run_renderer(["src/verify.ts", str(path), str(frames)], directory, factory, run_id, fence):
+    verification = ["src/verify.ts", str(path), str(frames)]
+    if audio_path:
+        verification.append("uploaded")
+    if run_renderer(verification, directory, factory, run_id, fence):
         raise ValueError("Fixture video failed quality checks.")
     with path.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()

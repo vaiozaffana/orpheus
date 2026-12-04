@@ -1,8 +1,9 @@
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from api.modules.projects.schemas import Template
+Template = Literal["kinetic_typography", "fact_cards", "animated_diagrams"]
 
 SceneId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
 SceneText = Annotated[str, StringConstraints(min_length=1, max_length=180)]
@@ -89,13 +90,18 @@ class SceneManifest(StrictModel):
     fps: Literal[30]
     duration_frames: Literal[900, 1800]
     codec: Literal["h264"]
-    audio: Literal["captions_only"]
-    asset_refs: list[str] = Field(max_length=0)
+    audio: Literal["captions_only", "uploaded"]
+    asset_refs: list[str] = Field(max_length=1)
     scenes: list[Scene] = Field(min_length=1, max_length=16)
     subtitle_cues: list[Subtitle] = Field(max_length=64)
 
     @model_validator(mode="after")
     def validate_timeline(self) -> "SceneManifest":
+        if self.audio == "uploaded":
+            if len(self.asset_refs) != 1 or str(UUID(self.asset_refs[0])) != self.asset_refs[0]:
+                raise ValueError("Invalid narration reference.")
+        elif self.asset_refs:
+            raise ValueError("Captions-only manifests cannot reference audio.")
         if len({scene.scene_id for scene in self.scenes}) != len(self.scenes):
             raise ValueError("Duplicate scene ID.")
         end = 0

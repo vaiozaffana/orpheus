@@ -36,7 +36,7 @@ def settle(
             return
         if failure:
             run.consecutive_failures += 1
-            if failure == "fixture_task_failed" or run.consecutive_failures >= 3:
+            if failure != "fixture_processing_failed" or run.consecutive_failures >= 3:
                 finish_run(database, run, "needs_action", failure)
                 return
         else:
@@ -78,7 +78,7 @@ def advance(factory: sessionmaker[Session], settings: Settings, run_id: UUID) ->
             assert run is not None
             actor = ServiceScope(role="graph", run_id=run_id, sub=run.owner_id, fence=fence)
             config: RunnableConfig = {
-                "configurable": {"thread_id": f"{run_id}:fixture-v1:{run.recovery_count}"},
+                "configurable": {"thread_id": f"{run_id}:{run.graph_version}:{run.recovery_count}"},
                 "recursion_limit": 100,
             }
         failure = None
@@ -105,10 +105,14 @@ def advance(factory: sessionmaker[Session], settings: Settings, run_id: UUID) ->
                 graph.invoke({"run_id": str(run_id)}, config, durability="sync")
         except RunStopped:
             pass
-        except FailedAgent:
-            failure = "fixture_task_failed"
+        except FailedAgent as error:
+            failure = str(error) or "fixture_task_failed"
         except Exception as error:
             logger.warning("Run %s attempt failed: %s", run_id, type(error).__name__)
-            failure = "fixture_processing_failed"
+            failure = (
+                "live_processing_failed"
+                if run.graph_version == "live-v1"
+                else "fixture_processing_failed"
+            )
         finally:
             settle(factory, run_id, fence, failure)

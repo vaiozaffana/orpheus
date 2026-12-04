@@ -14,6 +14,7 @@ import { Route as ProjectsRouteImport } from './routes/_projects'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ProjectsConnectionsRouteImport } from './routes/_projects.connections'
 import { Route as ProjectsProjectsIndexRouteImport } from './routes/_projects.projects.index'
 import { Route as ProjectsProjectsProjectIdRouteImport } from './routes/_projects.projects.$projectId'
 import { Route as ProjectsProjectsNewRouteImport } from './routes/_projects.projects.new'
@@ -42,6 +43,11 @@ const RegisterRoute = RegisterRouteImport.update({
   path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsConnectionsRoute = ProjectsConnectionsRouteImport.update({
+  id: '/connections',
+  path: '/connections',
+  getParentRoute: () => ProjectsRoute,
+} as any)
 const ProjectsProjectsIndexRoute = ProjectsProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/connections': typeof ProjectsConnectionsRoute
   '/projects/$projectId': typeof ProjectsProjectsProjectIdRoute
   '/projects/new': typeof ProjectsProjectsNewRoute
   '/projects/': typeof ProjectsProjectsIndexRoute
@@ -73,6 +80,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/connections': typeof ProjectsConnectionsRoute
   '/projects/$projectId': typeof ProjectsProjectsProjectIdRoute
   '/projects/new': typeof ProjectsProjectsNewRoute
   '/projects': typeof ProjectsProjectsIndexRoute
@@ -84,6 +92,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/_projects/connections': typeof ProjectsConnectionsRoute
   '/_projects/projects/$projectId': typeof ProjectsProjectsProjectIdRoute
   '/_projects/projects/new': typeof ProjectsProjectsNewRoute
   '/_projects/projects/': typeof ProjectsProjectsIndexRoute
@@ -95,6 +104,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/profile'
     | '/register'
+    | '/connections'
     | '/projects/$projectId'
     | '/projects/new'
     | '/projects/'
@@ -104,6 +114,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/profile'
     | '/register'
+    | '/connections'
     | '/projects/$projectId'
     | '/projects/new'
     | '/projects'
@@ -114,6 +125,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/profile'
     | '/register'
+    | '/_projects/connections'
     | '/_projects/projects/$projectId'
     | '/_projects/projects/new'
     | '/_projects/projects/'
@@ -164,6 +176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_projects/connections': {
+      id: '/_projects/connections'
+      path: '/connections'
+      fullPath: '/connections'
+      preLoaderRoute: typeof ProjectsConnectionsRouteImport
+      parentRoute: typeof ProjectsRoute
+    }
     '/_projects/projects/': {
       id: '/_projects/projects/'
       path: '/projects'
@@ -189,12 +208,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface ProjectsRouteChildren {
+  ProjectsConnectionsRoute: typeof ProjectsConnectionsRoute
   ProjectsProjectsProjectIdRoute: typeof ProjectsProjectsProjectIdRoute
   ProjectsProjectsNewRoute: typeof ProjectsProjectsNewRoute
   ProjectsProjectsIndexRoute: typeof ProjectsProjectsIndexRoute
 }
 
 const ProjectsRouteChildren: ProjectsRouteChildren = {
+  ProjectsConnectionsRoute: ProjectsConnectionsRoute,
   ProjectsProjectsProjectIdRoute: ProjectsProjectsProjectIdRoute,
   ProjectsProjectsNewRoute: ProjectsProjectsNewRoute,
   ProjectsProjectsIndexRoute: ProjectsProjectsIndexRoute,

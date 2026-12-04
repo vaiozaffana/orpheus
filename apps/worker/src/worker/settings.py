@@ -2,10 +2,11 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+from repo_ai.config import AiSettings
 
 
-class Settings(BaseSettings):
+class Settings(AiSettings):
     model_config = SettingsConfigDict(
         env_file=("../../.env", ".env"),
         env_file_encoding="utf-8",
@@ -25,12 +26,17 @@ class Settings(BaseSettings):
     )
 
     @property
-    def fixture_enabled(self) -> bool:
+    def production_enabled(self) -> bool:
         return (
-            self.node_env == "development"
+            (self.node_env == "development" or self.private_ai_enabled)
+            and self.node_env != "test"
             and self.database_url.startswith(("postgresql://", "postgresql+psycopg://"))
             and len(self.internal_secret.get_secret_value().encode()) >= 32
         )
+
+    @property
+    def fixture_enabled(self) -> bool:
+        return self.node_env == "development" and self.production_enabled
 
     @field_validator("redis_url")
     @classmethod

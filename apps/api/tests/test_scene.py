@@ -3,8 +3,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-
-from api.modules.projects.scene import SceneManifest
+from repo_queue.scene import SceneManifest
 
 FIXTURE = Path(__file__).resolve().parents[3] / "packages/contracts/fixtures/scene-v1.json"
 

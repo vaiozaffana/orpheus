@@ -67,12 +67,12 @@ jobs:
           moon run
           root:check-boundaries root:check-env root:lint root:format-check
           api:lint api:format-check worker:lint worker:format-check
-          db:lint db:format-check queue:lint queue:format-check
+          ai:lint ai:format-check db:lint db:format-check queue:lint queue:format-check
 
       - name: Typecheck
         run: >-
           moon run
-          root:typecheck-js api:typecheck worker:typecheck db:typecheck queue:typecheck
+          root:typecheck-js ai:typecheck api:typecheck worker:typecheck db:typecheck queue:typecheck
 
       - name: Test
         run: moon run root:test-js api:test worker:test

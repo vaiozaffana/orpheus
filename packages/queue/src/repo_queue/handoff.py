@@ -32,8 +32,8 @@ class Handoff(BaseModel):
     scene_revision: int | None = Field(default=None, ge=1)
     skill: Skill
     input_artifact_ids: list[UUID] = Field(max_length=16)
-    expected_output_schema: Literal["fixture-storyboard-v1", "uss-scene-v1"]
-    constraints: Literal["captions-only-fixture-v1"]
+    expected_output_schema: Literal["fixture-storyboard-v1", "live-storyboard-v1", "uss-scene-v1"]
+    constraints: Literal["captions-only-fixture-v1", "live-v1"]
     deadline_at: AwareDatetime
     budget_reservation_id: str = Field(min_length=1, max_length=160)
     trace_id: UUID

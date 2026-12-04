@@ -15,6 +15,7 @@ htmlcov/
 .playwright-mcp/
 .boundaries-*.json
 .changes-verification-receipt.json
+celerybeat-schedule*
 *.tsbuildinfo
 .eslintcache
 

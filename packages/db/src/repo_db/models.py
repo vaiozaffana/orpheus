@@ -194,6 +194,8 @@ class ProductionRun(Base):
     error_code: Mapped[str | None] = mapped_column(String(48))
     cancel_requested: Mapped[bool] = mapped_column(default=False)
     fence: Mapped[int] = mapped_column(default=0)
+    recovery_count: Mapped[int] = mapped_column(default=0)
+    consecutive_failures: Mapped[int] = mapped_column(default=0)
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     deadline_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
@@ -259,10 +261,57 @@ class RunEvent(Base):
 class RunDispatch(Base):
     __tablename__ = "outbox"
 
-    run_id: Mapped[UUID] = mapped_column(
-        ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True
+    dedupe_key: Mapped[str] = mapped_column(String(96), primary_key=True)
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    agent_task_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("agent_tasks.id", ondelete="CASCADE"), unique=True
     )
-    dedupe_key: Mapped[str] = mapped_column(String(96), unique=True)
     state: Mapped[str] = mapped_column(String(16), default="pending")
     attempts: Mapped[int] = mapped_column(default=0)
     available_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
+
+
+class AgentTask(Base):
+    __tablename__ = "agent_tasks"
+    __table_args__ = (UniqueConstraint("owner_id", "operation_id", name="uq_agent_task_operation"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("User.id", ondelete="CASCADE"))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    operation_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    context_id: Mapped[UUID] = mapped_column(Uuid)
+    message_id: Mapped[UUID] = mapped_column(Uuid)
+    skill: Mapped[str] = mapped_column(String(32))
+    input_hash: Mapped[str] = mapped_column(String(64))
+    request: Mapped[dict[str, object]] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="submitted")
+    attempt: Mapped[int] = mapped_column(default=0)
+    fence: Mapped[int] = mapped_column(default=0)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    deadline_at: Mapped[datetime] = mapped_column(DateTime)
+    result: Mapped[dict[str, object] | None] = mapped_column(JSON)
+    error_code: Mapped[str | None] = mapped_column(String(48))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
+
+
+class AgentInbox(Base):
+    __tablename__ = "agent_inbox"
+
+    sender: Mapped[str] = mapped_column(String(160), primary_key=True)
+    message_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    task_id: Mapped[UUID] = mapped_column(ForeignKey("agent_tasks.id", ondelete="CASCADE"))
+
+
+class ToolInvocation(Base):
+    __tablename__ = "tool_invocations"
+    __table_args__ = (UniqueConstraint("owner_id", "operation_key", name="uq_tool_operation"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("User.id", ondelete="CASCADE"))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    operation_key: Mapped[str] = mapped_column(String(160))
+    tool_name: Mapped[str] = mapped_column(String(32))
+    args_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="completed")
+    result: Mapped[dict[str, object]] = mapped_column(JSON)

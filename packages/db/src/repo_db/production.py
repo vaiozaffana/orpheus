@@ -3,10 +3,19 @@
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from repo_db.models import ProductionRun, Project, RunDispatch, RunEvent, utc_now
+from repo_db.models import (
+    AgentTask,
+    ProductionRun,
+    Project,
+    RunDispatch,
+    RunEvent,
+    RunJob,
+    UsageLedger,
+    utc_now,
+)
 
 TERMINAL_STATUSES = ("succeeded", "failed", "cancelled")
 ACTIVE_STATUSES = ("queued", "running", "cancelling", "needs_action")
@@ -52,9 +61,30 @@ def finish_run(
     run.lease_expires_at = None
     if status == "succeeded":
         run.progress = 100
-    dispatch = database.get(RunDispatch, run.id, with_for_update=True)
-    if dispatch is not None:
-        dispatch.state = "closed"
+    else:
+        database.execute(
+            update(AgentTask)
+            .where(AgentTask.run_id == run.id, AgentTask.status.in_(("submitted", "working")))
+            .values(status="canceled", lease_expires_at=None)
+        )
+        open_jobs = select(RunJob.operation_key).where(
+            RunJob.run_id == run.id, RunJob.status.in_(("queued", "running"))
+        )
+        database.execute(
+            update(UsageLedger)
+            .where(
+                UsageLedger.operation_key.in_(open_jobs),
+                UsageLedger.provider == "fixture",
+                UsageLedger.status == "reserved",
+            )
+            .values(status="released", released_microusd=UsageLedger.reserved_microusd)
+        )
+        database.execute(
+            update(RunJob)
+            .where(RunJob.run_id == run.id, RunJob.status.in_(("queued", "running")))
+            .values(status="cancelled" if status == "cancelled" else "failed")
+        )
+    database.execute(update(RunDispatch).where(RunDispatch.run_id == run.id).values(state="closed"))
     append_event(
         database, run, event, status=run.status, progress=run.progress, errorCode=error_code
     )

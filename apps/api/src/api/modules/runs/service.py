@@ -3,8 +3,6 @@ from datetime import timedelta
 from hashlib import sha256
 from uuid import UUID
 
-from api.modules.projects.service import latest_script, owned_projects
-from api.modules.runs.schemas import RunResponse
 from repo_db.models import (
     PreflightPlan,
     ProductionRun,
@@ -15,8 +13,12 @@ from repo_db.models import (
     utc_now,
 )
 from repo_db.production import ACTIVE_STATUSES, append_event, finish_run
+from repo_queue.fixture import plan_scenes
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
+
+from api.modules.projects.service import latest_script, owned_projects
+from api.modules.runs.schemas import RunResponse
 
 
 class RunConflict(Exception):
@@ -44,6 +46,10 @@ def preflight(database: Session, project: Project, revision_id: UUID) -> Preflig
     script = latest_script(database, project.id)
     if script is None or script.id != revision_id:
         raise RunConflict("stale_preflight")
+    try:
+        plan_scenes(script.content, project.duration_seconds * 30)
+    except ValueError:
+        raise RunConflict("fixture_script_too_long") from None
     settings = freeze(project)
     plan = PreflightPlan(
         project_id=project.id,
@@ -126,6 +132,12 @@ def run_response(database: Session, run: ProductionRun) -> RunResponse:
             "last_event_seq": run.last_event_seq,
             "asset_id": asset_id,
             "error_code": run.error_code,
+            "can_resume": (
+                run.status == "needs_action"
+                and not run.cancel_requested
+                and run.recovery_count < 2
+                and run.deadline_at > utc_now()
+            ),
         }
     )
 
@@ -145,15 +157,18 @@ def cancel_run(database: Session, run: ProductionRun) -> None:
 
 
 def resume_run(database: Session, run: ProductionRun) -> None:
-    dispatch = database.get(RunDispatch, run.id)
+    dispatch = database.get(RunDispatch, f"run:{run.id}")
     if (
         run.status != "needs_action"
         or run.cancel_requested
+        or run.recovery_count >= 2
         or run.deadline_at <= utc_now()
         or dispatch is None
     ):
         raise RunConflict("invalid_run_transition")
     run.status = "queued"
+    run.recovery_count += 1
+    run.consecutive_failures = 0
     run.error_code = None
     dispatch.state = "pending"
     dispatch.available_at = utc_now()

@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
-from pydantic import BeforeValidator, Field, field_validator, model_validator
+from pydantic import BeforeValidator, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     demo_mode: bool = Field(default=False, alias="DEMO_MODE")
     storage_backend: Literal["fixture", "r2"] = Field(default="fixture", alias="STORAGE_BACKEND")
     storage_fixture_dir: str = Field(default="", alias="STORAGE_FIXTURE_DIR")
+    internal_secret: SecretStr = Field(default=SecretStr(""), alias="ORPHEUS_INTERNAL_SECRET")
+    internal_url: str = Field(default="http://127.0.0.1:8000", alias="ORPHEUS_INTERNAL_URL")
 
     @field_validator("database_url")
     @classmethod

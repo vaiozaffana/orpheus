@@ -1,12 +1,13 @@
 import json
 
 import pytest
-from api import create_app
-from api.settings import Settings
 from httpx import ASGITransport, AsyncClient
 from repo_db import create_session_factory
 from repo_db.models import RunDispatch, RunEvent
 from sqlalchemy import Engine, select
+
+from api import create_app
+from api.settings import Settings
 
 pytestmark = pytest.mark.anyio
 

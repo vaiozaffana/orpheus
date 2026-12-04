@@ -50,7 +50,7 @@ Branch names are suggested defaults; record actual branch names if different.
 
 - Started from reviewed and merged M1 at `8dc0351075cceeb5fce8d2b7981c2f7cac6aaf54`. The verified M1 PR head and merge have matching file trees. The hosted M1 Validate job failed during discovery of the pinned uv executable.
 - Added the run, job, usage, scene, event, and outbox schema plus owner-scoped preflight, start, status, cancel, resume, and SSE endpoints. Start creates the run, event, and outbox row in one transaction. PostgreSQL applied `0003_orchestration` and a second upgrade was a no-op. The API test covers duplicate starts, conflicting keys, stale preflight, cross-account access, cancel, and replay.
-- The milestone gate still needs the real worker, protocol, rendering, restart, and browser integration checks.
+- The direct fixture smoke exercised FastAPI, Celery, Redis, PostgreSQL, the checkpointed graph, A2A/MCP HTTP, and Remotion. It returned a playable 30-second MP4 to its owner, rejected a second account, and replayed SSE. Restart fault injection and browser acceptance are tracked separately below the full M2 gate.
 
 ## Next step
 

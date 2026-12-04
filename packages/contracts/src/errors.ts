@@ -15,6 +15,7 @@ export const apiErrorSchema = z.object({
     "idempotency_conflict",
     "run_in_progress",
     "invalid_run_transition",
+    "fixture_script_too_long",
   ]),
 });
 export type ApiErrorCode = z.output<typeof apiErrorSchema>["error"];

@@ -3,13 +3,13 @@ from os import environ
 from pathlib import Path
 from subprocess import PIPE, run
 from tempfile import TemporaryDirectory
-from textwrap import wrap
 from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 from repo_db import create_engine, create_session_factory
 from repo_db.models import Project, RenderAsset
+from repo_queue.fixture import plan_scenes, render_scene, subtitle_cue
 from sqlalchemy import select
 
 from api.modules.projects.assets import fixture_object_path
@@ -26,48 +26,8 @@ class RenderResult(BaseModel):
 
 
 def make_manifest(project: Project, content: str) -> SceneManifest:
-    captions = wrap(content, width=90)
-    if not 1 <= len(captions) <= 16:
-        raise ValueError("Local renders support up to 16 short scenes. Shorten the saved script.")
     total = project.duration_seconds * 30
-    scenes = []
-    subtitles = []
-    for index, text in enumerate(captions):
-        start = index * total // len(captions)
-        end = (index + 1) * total // len(captions)
-        scenes.append(
-            {
-                "schema_version": 1,
-                "scene_id": f"scene-{index + 1}",
-                "start_frame": start,
-                "duration_frames": end - start,
-                "background": ["#101b2d", "#162a22", "#241d3c"][index % 3],
-                "layers": [
-                    {
-                        "id": "script",
-                        "type": "text",
-                        "text": text,
-                        "x": 0.5,
-                        "y": 0.43,
-                        "color": "#f8fafc",
-                        "font_size": 52,
-                        "animation": {"preset": "fade_up", "start_frame": 0, "end_frame": 35},
-                    },
-                    {
-                        "id": "marker",
-                        "type": "icon",
-                        "name": "spark",
-                        "x": 0.5,
-                        "y": 0.73,
-                        "color": "#7dd3fc",
-                        "size": 0.09,
-                        "animation": {"preset": "scale_in", "start_frame": 9, "end_frame": 30},
-                    },
-                ],
-                "transition_out": {"preset": "cut", "duration_frames": 0},
-            }
-        )
-        subtitles.append({"start_frame": start, "end_frame": end, "text": text})
+    intents = plan_scenes(content, total)
     return SceneManifest.model_validate(
         {
             "schema_version": 1,
@@ -80,8 +40,8 @@ def make_manifest(project: Project, content: str) -> SceneManifest:
             "codec": "h264",
             "audio": "captions_only",
             "asset_refs": [],
-            "scenes": scenes,
-            "subtitle_cues": subtitles,
+            "scenes": [render_scene(intent) for intent in intents],
+            "subtitle_cues": [subtitle_cue(intent) for intent in intents],
         }
     )
 

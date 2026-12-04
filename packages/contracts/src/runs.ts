@@ -27,6 +27,7 @@ export const runSchema = runAcceptedSchema.extend({
   lastEventSeq: z.int().nonnegative(),
   assetId: z.uuid().nullable(),
   errorCode: z.string().nullable(),
+  canResume: z.boolean(),
 });
 export const runEventSchema = z.object({
   schemaVersion: z.literal(1),

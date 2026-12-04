@@ -2,7 +2,7 @@
 
 Revision ID: 0003_orchestration
 Revises: 0002_projects
-Create Date: 2026-12-04 10:43:39.851243
+Create Date: 2026-12-04 10:53:00.013828
 """
 
 from collections.abc import Sequence
@@ -49,6 +49,8 @@ def upgrade() -> None:
         sa.Column("error_code", sa.String(length=48), nullable=True),
         sa.Column("cancel_requested", sa.Boolean(), nullable=False),
         sa.Column("fence", sa.Integer(), nullable=False),
+        sa.Column("recovery_count", sa.Integer(), nullable=False),
+        sa.Column("consecutive_failures", sa.Integer(), nullable=False),
         sa.Column("lease_expires_at", sa.DateTime(), nullable=True),
         sa.Column("deadline_at", sa.DateTime(), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
@@ -62,18 +64,6 @@ def upgrade() -> None:
         sa.UniqueConstraint("owner_id", "idempotency_key", name="uq_runs_owner_idempotency"),
     )
     op.create_index(op.f("ix_runs_project_id"), "runs", ["project_id"], unique=False)
-    op.create_table(
-        "outbox",
-        sa.Column("run_id", sa.Uuid(), nullable=False),
-        sa.Column("dedupe_key", sa.String(length=96), nullable=False),
-        sa.Column("state", sa.String(length=16), nullable=False),
-        sa.Column("attempts", sa.Integer(), nullable=False),
-        sa.Column("available_at", sa.DateTime(), nullable=False),
-        sa.ForeignKeyConstraint(["run_id"], ["runs.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("run_id"),
-        sa.UniqueConstraint("dedupe_key"),
-    )
-    op.create_index(op.f("ix_outbox_available_at"), "outbox", ["available_at"], unique=False)
     op.create_table(
         "run_events",
         sa.Column("run_id", sa.Uuid(), nullable=False),
@@ -99,6 +89,24 @@ def upgrade() -> None:
         sa.UniqueConstraint("run_id", "ordinal", name="uq_scenes_run_ordinal"),
     )
     op.create_table(
+        "tool_invocations",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("owner_id", sa.Text(), nullable=False),
+        sa.Column("run_id", sa.Uuid(), nullable=False),
+        sa.Column("operation_key", sa.String(length=160), nullable=False),
+        sa.Column("tool_name", sa.String(length=32), nullable=False),
+        sa.Column("args_hash", sa.String(length=64), nullable=False),
+        sa.Column("status", sa.String(length=20), nullable=False),
+        sa.Column("result", sa.JSON(), nullable=False),
+        sa.ForeignKeyConstraint(["owner_id"], ["User.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["run_id"], ["runs.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("owner_id", "operation_key", name="uq_tool_operation"),
+    )
+    op.create_index(
+        op.f("ix_tool_invocations_run_id"), "tool_invocations", ["run_id"], unique=False
+    )
+    op.create_table(
         "jobs",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("run_id", sa.Uuid(), nullable=False),
@@ -119,6 +127,32 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_jobs_run_id"), "jobs", ["run_id"], unique=False)
     op.create_table(
+        "agent_tasks",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("owner_id", sa.Text(), nullable=False),
+        sa.Column("run_id", sa.Uuid(), nullable=False),
+        sa.Column("operation_id", sa.Uuid(), nullable=False),
+        sa.Column("context_id", sa.Uuid(), nullable=False),
+        sa.Column("message_id", sa.Uuid(), nullable=False),
+        sa.Column("skill", sa.String(length=32), nullable=False),
+        sa.Column("input_hash", sa.String(length=64), nullable=False),
+        sa.Column("request", sa.JSON(), nullable=False),
+        sa.Column("status", sa.String(length=20), nullable=False),
+        sa.Column("attempt", sa.Integer(), nullable=False),
+        sa.Column("fence", sa.Integer(), nullable=False),
+        sa.Column("lease_expires_at", sa.DateTime(), nullable=True),
+        sa.Column("deadline_at", sa.DateTime(), nullable=False),
+        sa.Column("result", sa.JSON(), nullable=True),
+        sa.Column("error_code", sa.String(length=48), nullable=True),
+        sa.Column("updated_at", sa.DateTime(), nullable=False),
+        sa.ForeignKeyConstraint(["operation_id"], ["jobs.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["owner_id"], ["User.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["run_id"], ["runs.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("owner_id", "operation_id", name="uq_agent_task_operation"),
+    )
+    op.create_index(op.f("ix_agent_tasks_run_id"), "agent_tasks", ["run_id"], unique=False)
+    op.create_table(
         "usage_ledger",
         sa.Column("operation_key", sa.String(length=160), nullable=False),
         sa.Column("reserved_microusd", sa.Integer(), nullable=False),
@@ -129,6 +163,30 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["operation_key"], ["jobs.operation_key"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("operation_key"),
     )
+    op.create_table(
+        "agent_inbox",
+        sa.Column("sender", sa.String(length=160), nullable=False),
+        sa.Column("message_id", sa.Uuid(), nullable=False),
+        sa.Column("payload_hash", sa.String(length=64), nullable=False),
+        sa.Column("task_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(["task_id"], ["agent_tasks.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("sender", "message_id"),
+    )
+    op.create_table(
+        "outbox",
+        sa.Column("dedupe_key", sa.String(length=96), nullable=False),
+        sa.Column("run_id", sa.Uuid(), nullable=False),
+        sa.Column("agent_task_id", sa.Uuid(), nullable=True),
+        sa.Column("state", sa.String(length=16), nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False),
+        sa.Column("available_at", sa.DateTime(), nullable=False),
+        sa.ForeignKeyConstraint(["agent_task_id"], ["agent_tasks.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["run_id"], ["runs.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("dedupe_key"),
+        sa.UniqueConstraint("agent_task_id"),
+    )
+    op.create_index(op.f("ix_outbox_available_at"), "outbox", ["available_at"], unique=False)
+    op.create_index(op.f("ix_outbox_run_id"), "outbox", ["run_id"], unique=False)
     with op.batch_alter_table("render_assets") as batch:
         batch.add_column(sa.Column("run_id", sa.Uuid(), nullable=True))
         batch.create_unique_constraint("uq_render_assets_run_id", ["run_id"])
@@ -142,13 +200,19 @@ def downgrade() -> None:
         batch.drop_constraint("fk_render_assets_run_id", type_="foreignkey")
         batch.drop_constraint("uq_render_assets_run_id", type_="unique")
         batch.drop_column("run_id")
-    op.drop_table("usage_ledger")
-    op.drop_index(op.f("ix_jobs_run_id"), table_name="jobs")
-    op.drop_table("jobs")
-    op.drop_table("scenes")
-    op.drop_table("run_events")
+    op.drop_index(op.f("ix_outbox_run_id"), table_name="outbox")
     op.drop_index(op.f("ix_outbox_available_at"), table_name="outbox")
     op.drop_table("outbox")
+    op.drop_table("agent_inbox")
+    op.drop_table("usage_ledger")
+    op.drop_index(op.f("ix_agent_tasks_run_id"), table_name="agent_tasks")
+    op.drop_table("agent_tasks")
+    op.drop_index(op.f("ix_jobs_run_id"), table_name="jobs")
+    op.drop_table("jobs")
+    op.drop_index(op.f("ix_tool_invocations_run_id"), table_name="tool_invocations")
+    op.drop_table("tool_invocations")
+    op.drop_table("scenes")
+    op.drop_table("run_events")
     op.drop_index(op.f("ix_runs_project_id"), table_name="runs")
     op.drop_table("runs")
     op.drop_index(op.f("ix_preflight_plans_project_id"), table_name="preflight_plans")

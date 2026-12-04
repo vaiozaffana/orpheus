@@ -1,8 +1,15 @@
 from asyncio import sleep, to_thread
 from collections.abc import AsyncIterator
+from pathlib import Path
 from time import monotonic
 from typing import Annotated, cast
 from uuid import UUID
+
+from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from repo_db.models import ProductionRun, RunEvent
+from repo_db.production import TERMINAL_STATUSES, events_after
+from sqlalchemy.orm import Session, sessionmaker
 
 from api.dependencies import CurrentAuthDependency, DatabaseDependency
 from api.modules.projects.router import ProjectDependency
@@ -15,17 +22,20 @@ from api.modules.runs.schemas import (
     RunResponse,
     StartRun,
 )
-from fastapi import APIRouter, Header, HTTPException, Request
-from fastapi.responses import StreamingResponse
-from repo_db.models import ProductionRun, RunEvent
-from repo_db.production import TERMINAL_STATUSES, events_after
-from sqlalchemy.orm import Session, sessionmaker
 
 router = APIRouter(tags=["runs"])
 
 
 def require_fixture(request: Request) -> None:
-    if request.app.state.settings.node_env == "production":
+    settings = request.app.state.settings
+    if settings.node_env == "test":
+        return
+    if (
+        settings.node_env != "development"
+        or settings.storage_backend != "fixture"
+        or not Path(settings.storage_fixture_dir).is_absolute()
+        or len(settings.internal_secret.get_secret_value().encode()) < 32
+    ):
         raise HTTPException(status_code=503, detail="fixture_unavailable")
 
 
@@ -80,6 +90,19 @@ def read_run(
     run_id: UUID, database: DatabaseDependency, auth: CurrentAuthDependency
 ) -> RunResponse:
     return service.run_response(database, get_run(database, run_id, auth.user.id))
+
+
+@router.get("/projects/{project_id}/runs/latest")
+def latest_run(
+    project: ProjectDependency, database: DatabaseDependency, auth: CurrentAuthDependency
+) -> RunResponse | None:
+    run = database.scalar(
+        service.owned_runs(auth.user.id)
+        .where(ProductionRun.project_id == project.id)
+        .order_by(ProductionRun.created_at.desc(), ProductionRun.id.desc())
+        .limit(1)
+    )
+    return service.run_response(database, run) if run is not None else None
 
 
 @router.post("/runs/{run_id}/cancel", status_code=202)

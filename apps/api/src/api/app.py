@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from logging import getLogger
+from typing import cast
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,12 +14,15 @@ from sqlalchemy.orm import Session as DatabaseSession
 from sqlalchemy.orm import sessionmaker
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
+from starlette.routing import Mount
 
 from api.dependencies import DatabaseDependency
 from api.modules.auth.router import router as auth_router
 from api.modules.profile.router import router as profile_router
 from api.modules.projects.assets import router as assets_router
 from api.modules.projects.router import router as projects_router
+from api.modules.runs.a2a import agent_mounts
+from api.modules.runs.mcp import FixtureTools
 from api.modules.runs.router import router as runs_router
 from api.modules.users.router import router as users_router
 from api.schemas import ApiHealthResponse
@@ -37,6 +41,7 @@ API_ERROR_CODES = {
     "idempotency_conflict",
     "run_in_progress",
     "invalid_run_transition",
+    "fixture_script_too_long",
 }
 logger = getLogger(__name__)
 
@@ -46,6 +51,7 @@ def create_app(
     session_factory: sessionmaker[DatabaseSession] | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
+    fixture_tools: FixtureTools | None = None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -55,12 +61,27 @@ def create_app(
             app.state.session_factory = create_session_factory(engine)
         else:
             app.state.session_factory = session_factory
-        yield
-        if engine is not None:
-            engine.dispose()
+        try:
+            if fixture_tools is None:
+                yield
+            else:
+                async with fixture_tools.lifespan():
+                    yield
+        finally:
+            if engine is not None:
+                engine.dispose()
 
     app = FastAPI(title="Monorepo Template API", lifespan=lifespan)
     app.state.settings = settings
+    secret = settings.internal_secret.get_secret_value()
+    if settings.node_env != "production" and len(secret.encode()) >= 32:
+
+        def sessions() -> sessionmaker[DatabaseSession]:
+            return cast(sessionmaker[DatabaseSession], app.state.session_factory)
+
+        app.routes.extend(agent_mounts(sessions, settings.internal_url, secret))
+        fixture_tools = FixtureTools(sessions, secret)
+        app.routes.append(Mount("/internal", app=fixture_tools.endpoint))
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.client_origins,

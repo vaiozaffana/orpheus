@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./fixtures/scene-v1.json": "./fixtures/scene-v1.json",
     "./*": "./src/*.ts"
   },
   "scripts": {

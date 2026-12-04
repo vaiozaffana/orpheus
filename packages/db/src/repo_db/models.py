@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -95,3 +96,46 @@ class Verification(Base):
         "createdAt", DateTime, server_default=func.now(), default=utc_now
     )
     updated_at: Mapped[datetime | None] = mapped_column("updatedAt", DateTime, onupdate=utc_now)
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("User.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    template: Mapped[str] = mapped_column(String(24), default="kinetic_typography")
+    language: Mapped[str] = mapped_column(String(2), default="en")
+    duration_seconds: Mapped[int] = mapped_column(default=30)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class ScriptRevision(Base):
+    __tablename__ = "script_revisions"
+    __table_args__ = (UniqueConstraint("project_id", "revision"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    revision: Mapped[int]
+    content: Mapped[str] = mapped_column(Text)
+    input_mode: Mapped[str] = mapped_column(String(16), default="manual")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class RenderAsset(Base):
+    __tablename__ = "render_assets"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    script_revision_id: Mapped[UUID] = mapped_column(
+        ForeignKey("script_revisions.id", ondelete="CASCADE")
+    )
+    object_key: Mapped[str] = mapped_column(Text, unique=True)
+    checksum: Mapped[str] = mapped_column(String(64))
+    duration_frames: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

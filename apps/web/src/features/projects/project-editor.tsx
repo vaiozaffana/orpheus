@@ -1,0 +1,257 @@
+import {
+  assetDownloadUrl,
+  deleteProject,
+  saveProjectScript,
+  updateProject,
+} from "@repo/api-client";
+import {
+  projectSettingsSchema,
+  scriptCreateSchema,
+  type ProjectDetail,
+} from "@repo/contracts/projects";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
+import { Label } from "@repo/ui/components/label";
+import { Textarea } from "@repo/ui/components/textarea";
+import { useForm } from "@tanstack/react-form";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { apiClient } from "../../api";
+import { projectQuery, projectsQuery } from "./queries";
+
+const templates = {
+  kinetic_typography: "Kinetic typography",
+  fact_cards: "Fact cards",
+  animated_diagrams: "Animated diagrams",
+} as const;
+const selectStyle = "h-9 rounded-md border bg-background px-2 text-sm";
+
+export function ProjectEditor({ project }: { project: ProjectDetail }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const remove = useMutation({
+    mutationFn: () => deleteProject(apiClient, project.id),
+    onSuccess: async () => {
+      await navigate({ to: "/projects" });
+      queryClient.removeQueries({ queryKey: projectQuery(project.id).queryKey });
+      await queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey });
+    },
+  });
+
+  return (
+    <div className="grid max-w-4xl gap-8">
+      <header className="grid gap-3">
+        <Link className="text-sm underline" to="/projects">
+          Projects
+        </Link>
+        <h1 className="break-words text-3xl font-semibold">{project.title}</h1>
+      </header>
+      <SettingsForm project={project} />
+      <ScriptForm key={project.script?.id ?? "empty"} project={project} />
+      <section className="grid gap-3 rounded-lg border p-5" aria-labelledby="renders-heading">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="renders-heading" className="text-lg font-semibold">
+            Rendered videos
+          </h2>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              void queryClient.invalidateQueries({ queryKey: projectQuery(project.id).queryKey });
+            }}
+          >
+            Refresh
+          </Button>
+        </div>
+        {project.assets.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Local renders appear here after they finish.
+          </p>
+        ) : null}
+        {project.assets.map((asset) => (
+          <a
+            key={asset.id}
+            className="text-sm underline"
+            href={assetDownloadUrl(apiClient, asset.id)}
+          >
+            Download {asset.durationFrames / 30}s MP4 · {new Date(asset.createdAt).toLocaleString()}
+          </a>
+        ))}
+      </section>
+      <div className="grid justify-items-start gap-2">
+        <Button
+          type="button"
+          variant="destructive"
+          disabled={remove.isPending}
+          onClick={() => {
+            if (window.confirm("Delete this project and remove access to its videos?"))
+              remove.mutate();
+          }}
+        >
+          Delete project
+        </Button>
+        {remove.error ? <p role="alert">{remove.error.message}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function SettingsForm({ project }: { project: ProjectDetail }) {
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: (values: {
+      title: string;
+      template: string;
+      language: string;
+      durationSeconds: number;
+    }) => updateProject(apiClient, project.id, projectSettingsSchema.parse(values)),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey }),
+  });
+  const form = useForm({
+    defaultValues: {
+      title: project.title,
+      template: project.template as string,
+      language: project.language as string,
+      durationSeconds: project.durationSeconds as number,
+    },
+    onSubmit: ({ value }) => save.mutate(value),
+  });
+
+  return (
+    <form
+      className="grid gap-4 rounded-lg border p-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <h2 className="text-lg font-semibold">Creative settings</h2>
+      <form.Field name="title">
+        {(field) => (
+          <div className="grid gap-2">
+            <Label htmlFor="edit-project-title">Project title</Label>
+            <Input
+              id="edit-project-title"
+              required
+              maxLength={120}
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+            />
+          </div>
+        )}
+      </form.Field>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <form.Field name="template">
+          {(field) => (
+            <label className="grid gap-2 text-sm font-medium">
+              Template
+              <select
+                className={selectStyle}
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+              >
+                {Object.entries(templates).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </form.Field>
+        <form.Field name="language">
+          {(field) => (
+            <label className="grid gap-2 text-sm font-medium">
+              Language
+              <select
+                className={selectStyle}
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+              >
+                <option value="en">English</option>
+                <option value="id">Indonesia</option>
+              </select>
+            </label>
+          )}
+        </form.Field>
+        <form.Field name="durationSeconds">
+          {(field) => (
+            <label className="grid gap-2 text-sm font-medium">
+              Duration
+              <select
+                className={selectStyle}
+                value={field.state.value}
+                onChange={(event) => field.handleChange(Number(event.target.value))}
+              >
+                <option value={30}>30 seconds</option>
+                <option value={60}>60 seconds</option>
+              </select>
+            </label>
+          )}
+        </form.Field>
+      </div>
+      {save.error ? <p role="alert">{save.error.message}</p> : null}
+      <form.Subscribe selector={(state) => state.values.title.trim()}>
+        {(title) => (
+          <Button type="submit" className="justify-self-start" disabled={save.isPending || !title}>
+            Save settings
+          </Button>
+        )}
+      </form.Subscribe>
+    </form>
+  );
+}
+
+function ScriptForm({ project }: { project: ProjectDetail }) {
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: (content: string) => saveProjectScript(apiClient, project.id, content),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectQuery(project.id).queryKey }),
+  });
+  const form = useForm({
+    defaultValues: { content: project.script?.content ?? "" },
+    onSubmit: ({ value }) => save.mutate(scriptCreateSchema.parse(value).content),
+  });
+
+  return (
+    <form
+      className="grid gap-4 rounded-lg border p-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <h2 className="text-lg font-semibold">Manual script</h2>
+      {project.script ? (
+        <p className="text-sm text-muted-foreground">Revision {project.script.revision}</p>
+      ) : null}
+      <form.Field name="content">
+        {(field) => (
+          <div className="grid gap-2">
+            <Label htmlFor="project-script">Script</Label>
+            <Textarea
+              id="project-script"
+              rows={8}
+              required
+              maxLength={6000}
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+            />
+          </div>
+        )}
+      </form.Field>
+      {save.error ? <p role="alert">{save.error.message}</p> : null}
+      <form.Subscribe selector={(state) => state.values.content.trim()}>
+        {(content) => (
+          <Button
+            type="submit"
+            className="justify-self-start"
+            disabled={save.isPending || !content || project.script?.content === content}
+          >
+            Save script revision
+          </Button>
+        )}
+      </form.Subscribe>
+    </form>
+  );
+}

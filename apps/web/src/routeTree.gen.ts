@@ -10,13 +10,21 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ProjectsRouteImport } from './routes/_projects'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ProjectsProjectsIndexRouteImport } from './routes/_projects.projects.index'
+import { Route as ProjectsProjectsProjectIdRouteImport } from './routes/_projects.projects.$projectId'
+import { Route as ProjectsProjectsNewRouteImport } from './routes/_projects.projects.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/_projects',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -34,36 +42,86 @@ const RegisterRoute = RegisterRouteImport.update({
   path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsProjectsIndexRoute = ProjectsProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => ProjectsRoute,
+} as any)
+const ProjectsProjectsProjectIdRoute =
+  ProjectsProjectsProjectIdRouteImport.update({
+    id: '/projects/$projectId',
+    path: '/projects/$projectId',
+    getParentRoute: () => ProjectsRoute,
+  } as any)
+const ProjectsProjectsNewRoute = ProjectsProjectsNewRouteImport.update({
+  id: '/projects/new',
+  path: '/projects/new',
+  getParentRoute: () => ProjectsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/projects/$projectId': typeof ProjectsProjectsProjectIdRoute
+  '/projects/new': typeof ProjectsProjectsNewRoute
+  '/projects/': typeof ProjectsProjectsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/projects/$projectId': typeof ProjectsProjectsProjectIdRoute
+  '/projects/new': typeof ProjectsProjectsNewRoute
+  '/projects': typeof ProjectsProjectsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_projects': typeof ProjectsRouteWithChildren
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/_projects/projects/$projectId': typeof ProjectsProjectsProjectIdRoute
+  '/_projects/projects/new': typeof ProjectsProjectsNewRoute
+  '/_projects/projects/': typeof ProjectsProjectsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/profile' | '/register'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/profile'
+    | '/register'
+    | '/projects/$projectId'
+    | '/projects/new'
+    | '/projects/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/profile' | '/register'
-  id: '__root__' | '/' | '/login' | '/profile' | '/register'
+  to:
+    | '/'
+    | '/login'
+    | '/profile'
+    | '/register'
+    | '/projects/$projectId'
+    | '/projects/new'
+    | '/projects'
+  id:
+    | '__root__'
+    | '/'
+    | '/_projects'
+    | '/login'
+    | '/profile'
+    | '/register'
+    | '/_projects/projects/$projectId'
+    | '/_projects/projects/new'
+    | '/_projects/projects/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ProjectsRoute: typeof ProjectsRouteWithChildren
   LoginRoute: typeof LoginRoute
   ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRoute
@@ -76,6 +134,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_projects': {
+      id: '/_projects'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof ProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -99,11 +164,49 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_projects/projects/': {
+      id: '/_projects/projects/'
+      path: '/projects'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof ProjectsProjectsIndexRouteImport
+      parentRoute: typeof ProjectsRoute
+    }
+    '/_projects/projects/$projectId': {
+      id: '/_projects/projects/$projectId'
+      path: '/projects/$projectId'
+      fullPath: '/projects/$projectId'
+      preLoaderRoute: typeof ProjectsProjectsProjectIdRouteImport
+      parentRoute: typeof ProjectsRoute
+    }
+    '/_projects/projects/new': {
+      id: '/_projects/projects/new'
+      path: '/projects/new'
+      fullPath: '/projects/new'
+      preLoaderRoute: typeof ProjectsProjectsNewRouteImport
+      parentRoute: typeof ProjectsRoute
+    }
   }
 }
 
+interface ProjectsRouteChildren {
+  ProjectsProjectsProjectIdRoute: typeof ProjectsProjectsProjectIdRoute
+  ProjectsProjectsNewRoute: typeof ProjectsProjectsNewRoute
+  ProjectsProjectsIndexRoute: typeof ProjectsProjectsIndexRoute
+}
+
+const ProjectsRouteChildren: ProjectsRouteChildren = {
+  ProjectsProjectsProjectIdRoute: ProjectsProjectsProjectIdRoute,
+  ProjectsProjectsNewRoute: ProjectsProjectsNewRoute,
+  ProjectsProjectsIndexRoute: ProjectsProjectsIndexRoute,
+}
+
+const ProjectsRouteWithChildren = ProjectsRoute._addFileChildren(
+  ProjectsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ProjectsRoute: ProjectsRouteWithChildren,
   LoginRoute: LoginRoute,
   ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRoute,

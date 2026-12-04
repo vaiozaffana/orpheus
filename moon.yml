@@ -11,7 +11,7 @@ tasks:
   check-boundaries:
     command: "node"
     args: ["scripts/check-boundaries.mjs"]
-    inputs: ["apps/web/src/**/*", "packages/*/src/**/*", "scripts/check-boundaries.mjs"]
+    inputs: ["apps/*/src/**/*", "packages/*/src/**/*", "scripts/check-boundaries.mjs"]
   check-env:
     command: "uv"
     args: ["run", "--all-packages", "--all-groups", "python", "scripts/check_env.py"]
@@ -25,11 +25,20 @@ tasks:
   format-check:
     command: "pnpm"
     args: ["exec", "oxfmt", "--check", "."]
-    inputs: ["apps/web/src/**/*", "packages/*/src/**/*", "scripts/**/*", "*.json", "*.md"]
+    inputs:
+      - "apps/web/src/**/*"
+      - "apps/renderer/**/*"
+      - "packages/*/src/**/*"
+      - "packages/contracts/**/*.json"
+      - "scripts/**/*"
+      - "docs/**/*.md"
+      - "*.json"
+      - "*.md"
   lint:
     command: "pnpm"
     args: ["exec", "oxlint", "--deny-warnings", "."]
-    inputs: ["apps/web/src/**/*", "packages/*/src/**/*", "scripts/**/*.mjs"]
+    inputs:
+      ["apps/web/src/**/*", "apps/renderer/src/**/*", "packages/*/src/**/*", "scripts/**/*.mjs"]
   lint-fix:
     command: "pnpm"
     args: ["exec", "oxlint", "--fix", "--deny-warnings", "."]
@@ -39,8 +48,13 @@ tasks:
   test-js:
     command: "pnpm"
     args: ["-r", "--if-present", "test"]
-    inputs: ["apps/web/src/**/*", "packages/*/src/**/*"]
+    inputs: ["apps/web/src/**/*", "packages/*/src/**/*", "packages/contracts/**/*.json"]
   typecheck-js:
     command: "pnpm"
     args: ["-r", "--if-present", "typecheck"]
-    inputs: ["apps/web/src/**/*", "packages/*/src/**/*", "**/tsconfig.json"]
+    inputs:
+      - "apps/web/src/**/*"
+      - "apps/renderer/src/**/*"
+      - "packages/*/src/**/*"
+      - "packages/contracts/fixtures/*.json"
+      - "**/tsconfig.json"

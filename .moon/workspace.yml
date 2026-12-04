@@ -3,6 +3,7 @@ projects:
   api: "apps/api"
   web: "apps/web"
   worker: "apps/worker"
+  renderer: "apps/renderer"
   api-client: "packages/api-client"
   contracts: "packages/contracts"
   db: "packages/db"

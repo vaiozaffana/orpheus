@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "template_version": 1,
+  "template": "kinetic_typography",
+  "width": 720,
+  "height": 1280,
+  "fps": 30,
+  "duration_frames": 900,
+  "codec": "h264",
+  "audio": "captions_only",
+  "asset_refs": [],
+  "scenes": [
+    {
+      "schema_version": 1,
+      "scene_id": "scene-001",
+      "start_frame": 0,
+      "duration_frames": 300,
+      "background": "#101b2d",
+      "layers": [
+        {
+          "id": "headline",
+          "type": "text",
+          "text": "Why do we procrastinate?",
+          "x": 0.5,
+          "y": 0.42,
+          "font_size": 72,
+          "color": "#f8fafc",
+          "animation": { "preset": "fade_up", "start_frame": 0, "end_frame": 42 }
+        },
+        {
+          "id": "icon",
+          "type": "icon",
+          "name": "spark",
+          "size": 0.2,
+          "x": 0.5,
+          "y": 0.68,
+          "color": "#38bdf8",
+          "animation": { "preset": "scale_in", "start_frame": 30, "end_frame": 80 }
+        }
+      ],
+      "transition_out": { "preset": "fade_to_background", "duration_frames": 18 }
+    },
+    {
+      "schema_version": 1,
+      "scene_id": "scene-002",
+      "start_frame": 300,
+      "duration_frames": 300,
+      "background": "#162a22",
+      "layers": [
+        {
+          "id": "headline",
+          "type": "text",
+          "text": "Shrink the first step.",
+          "x": 0.5,
+          "y": 0.34,
+          "font_size": 68,
+          "color": "#ecfdf5",
+          "animation": { "preset": "slide", "start_frame": 0, "end_frame": 42 }
+        },
+        {
+          "id": "chart",
+          "type": "chart",
+          "values": [16, 36, 70, 98],
+          "x": 0.5,
+          "y": 0.62,
+          "color": "#34d399",
+          "animation": { "preset": "fade", "start_frame": 24, "end_frame": 74 }
+        }
+      ],
+      "transition_out": { "preset": "cut", "duration_frames": 0 }
+    },
+    {
+      "schema_version": 1,
+      "scene_id": "scene-003",
+      "start_frame": 600,
+      "duration_frames": 300,
+      "background": "#241d3c",
+      "layers": [
+        {
+          "id": "headline",
+          "type": "text",
+          "text": "Start with two minutes.",
+          "x": 0.5,
+          "y": 0.42,
+          "font_size": 68,
+          "color": "#f5f3ff",
+          "animation": { "preset": "typewriter", "start_frame": 0, "end_frame": 64 }
+        },
+        {
+          "id": "icon",
+          "type": "icon",
+          "name": "check",
+          "size": 0.17,
+          "x": 0.5,
+          "y": 0.68,
+          "color": "#c4b5fd",
+          "animation": { "preset": "scale_in", "start_frame": 56, "end_frame": 94 }
+        }
+      ],
+      "transition_out": { "preset": "cut", "duration_frames": 0 }
+    }
+  ],
+  "subtitle_cues": [
+    { "start_frame": 0, "end_frame": 300, "text": "Why do we procrastinate?" },
+    {
+      "start_frame": 300,
+      "end_frame": 600,
+      "text": "Shrink the first step until it's easy to begin."
+    },
+    { "start_frame": 600, "end_frame": 900, "text": "Start with two minutes." }
+  ]
+}

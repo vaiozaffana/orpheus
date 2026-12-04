@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+exec "$ORPHEUS_CHROME_EXECUTABLE" \
+  --disable-background-networking --disable-component-update --disable-quic \
+  --proxy-server=http://127.0.0.1:9 \
+  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost' "$@"

@@ -1,15 +1,15 @@
 # Orpheus — Implementation Status
 
-Current milestone is M0. Live paid calls remain disabled.
+Current milestone is M1. Live paid calls remain disabled.
 
-| Milestone | Branch                             | Gate status  | Evidence / blockers                                                                        |
-| --------- | ---------------------------------- | ------------ | ------------------------------------------------------------------------------------------ |
-| M0        | `m0/repository-and-infrastructure` | PASSED       | Workspace checks, isolated migrations and worker delivery, and browser proxy smoke passed. |
-| M1        | `m1/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                          |
-| M2        | `m2/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                          |
-| M3        | `m3/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                          |
-| M4        | `m4/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                          |
-| M5        | `m5/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                          |
+| Milestone | Branch                             | Gate status  | Evidence / blockers                                                                          |
+| --------- | ---------------------------------- | ------------ | -------------------------------------------------------------------------------------------- |
+| M0        | `m0/repository-and-infrastructure` | PASSED       | Workspace checks, isolated migrations and worker delivery, and browser proxy smoke passed.   |
+| M1        | `m1/projects-and-renderer`         | PASSED       | Local 30-second H.264 MP4 rendered, decoded and downloaded by owner. Second account got 404. |
+| M2        | `m2/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                            |
+| M3        | `m3/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                            |
+| M4        | `m4/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                            |
+| M5        | `m5/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                            |
 
 Branch names are suggested defaults; record actual branch names if different.
 
@@ -37,6 +37,15 @@ Branch names are suggested defaults; record actual branch names if different.
 - `pnpm audit --json` reported the same 19 advisories on the branch and `main`, including eight high-severity advisories and zero critical advisories. The affected paths predate M0 and fall in web tooling or Zod collection validation outside the M0 response schemas. Dependency remediation remains a separate task before production exposure. Live services were outside this review.
 - The missing `changes-verification` skill previously blocked PR publication. The skill is now installed, and `create-pr` requires its verification receipt to match the final commit. The local M0 gate passed.
 
+## M1 projects and local rendering
+
+- Started `m1/projects-and-renderer` from the merged M0 baseline `bb53bdc25eff991e05d23750759d8f3c2b35ea0c`. Added owner-scoped projects, creative settings, immutable manual script revisions, soft deletion, and private output downloads. The browser uses the existing session, shared API client and TanStack Query.
+- Added the shared USS v1 schema and fixture, Python and TypeScript validation, three trusted Remotion compositions, a bundled font with its license, and the local render command. See [decision 0003](decision/0003-local-renderer.md) and the [runbook](RUNBOOK.md#render-a-local-project).
+- `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm typecheck`, `pnpm test`, and `moon run api:build worker:build web:build web:bundle-check` passed locally. API, worker, contracts, storage, API client and web passed 51 tests. The tests reject unsafe USS fields and verify private downloads, range support and revocation after deletion.
+- A fresh PostgreSQL 16 database applied `alembic upgrade head` twice. The second run applied no revisions and `alembic heads` reported only `0002_projects`. `python scripts/smoke_m1.py <new-evidence-dir>` rendered and downloaded a 30.000-second H.264 MP4 with 900 frames at 30 fps, 720×1280 and `yuv420p`. Full decode passed, sampled frames showed animation and a separate registered account received 404 for both project and video.
+- Chromium passed guarded routes, project creation, settings, two revisions, direct reload, account isolation and deletion through the web proxy. Each of the three compositions produced a distinct sample frame.
+- Fixed the CI bootstrap input to run Moon toolchain setup before pnpm. GitHub Actions execution and live R2 remain unverified. The published demo path uses local fixture storage. Commercial Remotion licensing review remains part of M5.
+
 ## Next step
 
-Review M0 at its milestone gate before merging or starting M1. The custom OpenAI-compatible planning gateway and bounded Codex/Claude execution remain mandatory P0 requirements. A2A delegation and MCP Streamable HTTP fixture boundaries belong to M2. PostgreSQL will own durable progress and ambiguous paid outcomes must be reconciled before a retry.
+Review M1 at its milestone gate before merging or starting M2. The custom OpenAI-compatible planning gateway and bounded Codex/Claude execution remain mandatory P0 requirements. A2A delegation and MCP Streamable HTTP fixture boundaries belong to M2. PostgreSQL will own durable progress and ambiguous paid outcomes must be reconciled before a retry.

@@ -53,6 +53,8 @@ export function ProjectEditor({ project }: { project: ProjectDetail }) {
         key={project.updatedAt + (project.script?.id ?? "")}
         projectId={project.id}
         scriptRevisionId={project.script?.id}
+        language={project.language}
+        duration={project.durationSeconds}
       />
       <section className="grid gap-3 rounded-lg border p-5" aria-labelledby="renders-heading">
         <div className="flex items-center justify-between gap-3">

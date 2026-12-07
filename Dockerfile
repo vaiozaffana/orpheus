@@ -12,6 +12,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/worker/pyproject.toml apps/worker/pyproject.toml
+COPY packages/ai/pyproject.toml packages/ai/pyproject.toml
 COPY packages/db/pyproject.toml packages/db/pyproject.toml
 COPY packages/queue/pyproject.toml packages/queue/pyproject.toml
 
@@ -19,6 +20,7 @@ RUN uv sync --frozen --no-dev --all-packages --no-install-workspace
 
 COPY apps/api apps/api
 COPY apps/worker apps/worker
+COPY packages/ai packages/ai
 COPY packages/db packages/db
 COPY packages/queue packages/queue
 

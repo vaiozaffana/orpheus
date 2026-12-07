@@ -11,6 +11,7 @@ dependencies = [
   "mcp==2.3.0",
   "psycopg[binary]>=3.2,<4",
   "pydantic-settings>=2.10,<3",
+  "repo-ai",
   "repo-db",
   "repo-queue",
 ]
@@ -19,6 +20,7 @@ dependencies = [
 dev = ["mypy>=1.18,<2", "pytest>=8.4,<10", "ruff>=0.12,<1"]
 
 [tool.uv.sources]
+repo-ai = { workspace = true }
 repo-db = { workspace = true }
 repo-queue = { workspace = true }
 

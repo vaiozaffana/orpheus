@@ -2,12 +2,14 @@ from datetime import timedelta
 from logging import getLogger
 from uuid import UUID
 
-from repo_db.models import AgentTask, RunDispatch, utc_now
+from repo_ai.config import AiError
+from repo_db.models import AgentTask, ProductionRun, RunDispatch, UsageLedger, utc_now
 from repo_db.production import LEASE_DURATION, lock_run
 from repo_queue.fixture import SceneIntent, plan_scenes, render_scene
 from repo_queue.handoff import Handoff, ServiceScope
 from sqlalchemy.orm import Session, sessionmaker
 
+from worker.live import run_live
 from worker.protocol import AGENT_ROLES, ProtocolFailure, call_tool
 from worker.settings import Settings
 
@@ -27,6 +29,18 @@ def claim_agent(database: Session, task_id: UUID) -> AgentTask | None:
         task.lease_expires_at is not None and task.lease_expires_at > now
     ):
         return None
+    if run.graph_version == "live-v1" and task.status == "working":
+        handoff = Handoff.model_validate(task.request)
+        ledger = database.get(UsageLedger, handoff.budget_reservation_id, with_for_update=True)
+        if ledger is not None and ledger.calls_started:
+            ledger.status = "outcome_unknown"
+            task.status = "failed"
+            task.error_code = "live_outcome_unknown"
+            task.lease_expires_at = None
+            dispatch = database.get(RunDispatch, f"agent:{task.id}")
+            if dispatch is not None:
+                dispatch.state = "closed"
+            return None
     task.status = "working"
     task.attempt += 1
     task.fence += 1
@@ -78,10 +92,29 @@ def work(settings: Settings, task: AgentTask) -> dict[str, object]:
 def process_agent(factory: sessionmaker[Session], settings: Settings, task_id: UUID) -> None:
     with factory.begin() as database:
         attempt = claim_agent(database, task_id)
-    if attempt is None:
-        return
+        if attempt is None:
+            return
+        run = database.get(ProductionRun, attempt.run_id)
+        assert run is not None
+        live = run.graph_version == "live-v1"
+        plan_id = run.plan_id
+    failure = "live_processing_failed" if live else "fixture_task_failed"
     try:
-        result = work(settings, attempt)
+        if live:
+            handoff = Handoff.model_validate(attempt.request)
+            scope = ServiceScope(
+                sub=attempt.owner_id,
+                role=AGENT_ROLES[handoff.skill],
+                run_id=attempt.run_id,
+                fence=attempt.fence,
+                agent_task_id=attempt.id,
+            )
+            result = run_live(factory, settings, attempt, plan_id, handoff, scope)
+        else:
+            result = work(settings, attempt)
+    except AiError as error:
+        failure = str(error)
+        result = None
     except Exception as error:
         logger.warning("Agent task %s failed: %s", task_id, type(error).__name__)
         result = None
@@ -104,14 +137,31 @@ def process_agent(factory: sessionmaker[Session], settings: Settings, task_id: U
         dispatch = database.get(RunDispatch, f"agent:{task_id}", with_for_update=True)
         if dispatch is None:
             raise RuntimeError("Missing agent outbox record.")
-        if result is None and task.attempt < 3 and task.deadline_at > utc_now():
+        if result is None and not live and task.attempt < 3 and task.deadline_at > utc_now():
             task.status = "submitted"
             dispatch.state = "pending"
             dispatch.available_at = utc_now() + timedelta(seconds=2**task.attempt)
             return
         task.status = "completed" if result is not None else "failed"
         task.result = result
-        task.error_code = None if result is not None else "fixture_task_failed"
+        task.error_code = None if result is not None else failure
+        if live:
+            handoff = Handoff.model_validate(task.request)
+            ledger = database.get(UsageLedger, handoff.budget_reservation_id, with_for_update=True)
+            if ledger is not None:
+                if (
+                    failure.endswith("_unknown")
+                    or result is None
+                    and failure
+                    in (
+                        "live_processing_failed",
+                        "planning_timeout",
+                        "live_task_stopped",
+                    )
+                ):
+                    ledger.status = "outcome_unknown"
+                else:
+                    ledger.status = "settled" if ledger.calls_started else "released"
         dispatch.state = "closed"
         parent = database.get(RunDispatch, f"run:{run.id}", with_for_update=True)
         if parent is not None:

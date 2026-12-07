@@ -5,6 +5,7 @@ projects:
   worker: "apps/worker"
   renderer: "apps/renderer"
   api-client: "packages/api-client"
+  ai: "packages/ai"
   contracts: "packages/contracts"
   db: "packages/db"
   queue: "packages/queue"

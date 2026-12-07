@@ -156,6 +156,65 @@ class RenderAsset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
+class NarrationAsset(Base):
+    __tablename__ = "narration_assets"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    duration_frames: Mapped[int]
+    language: Mapped[str] = mapped_column(String(2))
+    checksum: Mapped[str] = mapped_column(String(64))
+
+
+class Connection(Base):
+    __tablename__ = "connections"
+    __table_args__ = (
+        CheckConstraint(
+            "(provider = 'openai_compatible' AND base_url IS NOT NULL "
+            "AND model_id IS NOT NULL AND credential IS NOT NULL AND runtime_binding IS NULL) "
+            "OR (provider = 'codex' AND base_url IS NULL AND model_id IS NULL "
+            "AND credential IS NULL AND runtime_binding IS NOT NULL)",
+            name="ck_connection_provider_fields",
+        ),
+        UniqueConstraint("owner_id", "runtime_binding", name="uq_connection_runtime_binding"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("User.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    provider: Mapped[str] = mapped_column(String(24))
+    revision: Mapped[int] = mapped_column(default=1)
+    base_url: Mapped[str | None] = mapped_column(Text)
+    model_id: Mapped[str | None] = mapped_column(Text)
+    credential: Mapped[str | None] = mapped_column(Text)
+    runtime_binding: Mapped[str | None] = mapped_column(String(100))
+
+
+class PlanningModelRegistration(Base):
+    __tablename__ = "planning_model_registry"
+
+    connection_id: Mapped[UUID] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[int]
+    status: Mapped[str] = mapped_column(String(24))
+    capabilities: Mapped[dict[str, object]] = mapped_column(JSON)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class HarnessRegistration(Base):
+    __tablename__ = "harness_registry"
+
+    connection_id: Mapped[UUID] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(48))
+    version: Mapped[str | None] = mapped_column(String(24))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class PreflightPlan(Base):
     __tablename__ = "preflight_plans"
 
@@ -244,6 +303,10 @@ class UsageLedger(Base):
     released_microusd: Mapped[int] = mapped_column(default=0)
     status: Mapped[str] = mapped_column(String(16), default="reserved")
     provider: Mapped[str] = mapped_column(String(24), default="fixture")
+    calls_started: Mapped[int] = mapped_column(default=0, server_default="0")
+    tokens_reserved: Mapped[int] = mapped_column(default=0, server_default="0")
+    seconds_reserved: Mapped[int] = mapped_column(default=0, server_default="0")
+    tokens_reported: Mapped[int | None]
 
 
 class RunEvent(Base):

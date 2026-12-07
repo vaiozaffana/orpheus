@@ -14,7 +14,7 @@ type VideoProbe = {
   format: { format_name: string };
 };
 
-export function verifyVideo(file: string, frames: number) {
+export function verifyVideo(file: string, frames: number, withNarration = false) {
   const ffprobe = process.env.ORPHEUS_FFPROBE || "ffprobe";
   const ffmpeg = process.env.ORPHEUS_FFMPEG || "ffmpeg";
   const result = JSON.parse(
@@ -23,9 +23,13 @@ export function verifyVideo(file: string, frames: number) {
       timeout: 15_000,
     }),
   ) as VideoProbe;
-  const [video] = result.streams;
+  const [video, audio] = result.streams;
   if (
-    result.streams.length !== 1 ||
+    result.streams.length !== (withNarration ? 2 : 1) ||
+    (withNarration &&
+      (audio?.codec_type !== "audio" ||
+        audio.codec_name !== "aac" ||
+        !(Math.abs(Number(audio.duration) - frames / 30) <= 0.15))) ||
     video.codec_type !== "video" ||
     video.codec_name !== "h264" ||
     video.width !== 720 ||
@@ -40,9 +44,13 @@ export function verifyVideo(file: string, frames: number) {
       `Expected a ${frames}-frame H.264 MP4; ffprobe found ${JSON.stringify(result)}`,
     );
   }
-  execFileSync(ffmpeg, ["-v", "error", "-xerror", "-i", file, "-map", "0:v:0", "-f", "null", "-"], {
-    timeout: 60_000,
-  });
+  execFileSync(
+    ffmpeg,
+    ["-v", "error", "-xerror", "-i", file, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"],
+    {
+      timeout: 60_000,
+    },
+  );
   const samples = [0.2, 1.6].map((seconds) =>
     execFileSync(
       ffmpeg,

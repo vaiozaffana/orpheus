@@ -19,6 +19,7 @@ class SceneIntent(BaseModel):
     start_frame: JsonInteger = Field(ge=0, lt=1800)
     duration_frames: JsonInteger = Field(ge=12, le=1800)
     text: str = Field(min_length=1, max_length=90)
+    visual_direction: str | None = Field(default=None, min_length=1, max_length=180)
 
 
 def plan_scenes(content: str, total_frames: int) -> list[SceneIntent]:

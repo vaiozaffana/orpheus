@@ -14,10 +14,10 @@ from repo_db.models import (
 from repo_db.production import RunStopped, append_event, lock_run, require_running
 from repo_queue.fixture import SceneIntent, build_manifest
 from repo_queue.handoff import Handoff, Role, ServiceScope
+from repo_queue.scene import Scene, SceneManifest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from api.modules.projects.scene import Scene, SceneManifest
 from api.modules.runs.protocol_ledger import hash_value
 
 
@@ -132,6 +132,13 @@ def submit_scene(
         or spec.scene_id != f"scene-{intent.ordinal + 1}"
         or spec.transition_out.duration_frames > spec.duration_frames
         or len({layer.id for layer in spec.layers}) != len(spec.layers)
+        or (
+            run.graph_version == "live-v1"
+            and (
+                spec.narration_text not in (None, intent.text)
+                or not any(layer.animation for layer in spec.layers)
+            )
+        )
         or any(
             layer.animation is not None
             and not 0
@@ -190,14 +197,16 @@ def assemble(database: Session, run: ProductionRun) -> SceneManifest:
     duration = plan.settings["duration_seconds"]
     if type(duration) is not int:
         raise ToolRejected
-    return SceneManifest.model_validate(
-        build_manifest(
-            plan.settings["template"],
-            duration,
-            [SceneIntent.model_validate(scene.intent) for scene in scenes],
-            specs,
-        )
+    manifest = build_manifest(
+        plan.settings["template"],
+        duration,
+        [SceneIntent.model_validate(scene.intent) for scene in scenes],
+        specs,
     )
+    audio = plan.settings.get("narration_asset_id")
+    if audio is not None:
+        manifest.update(audio="uploaded", asset_refs=[audio])
+    return SceneManifest.model_validate(manifest)
 
 
 def enqueue_render(database: Session, scope: ServiceScope, operation_key: str) -> dict[str, object]:

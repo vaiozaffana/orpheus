@@ -9,7 +9,10 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
+from repo_ai.config import AiError
+from repo_ai.production import LivePlan
 from repo_db.models import (
+    AgentTask,
     PreflightPlan,
     ProductionRun,
     ProductionScene,
@@ -23,6 +26,7 @@ from repo_queue.handoff import Handoff, ServiceScope, Skill
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from worker.live import validate_storyboard
 from worker.protocol import ProtocolFailure, call_tool, get_task, send_task
 from worker.render import render_file
 from worker.settings import Settings
@@ -107,7 +111,10 @@ class ProductionGraph:
                 )
                 database.add(job)
                 database.flush()
-                database.add(UsageLedger(operation_key=key))
+                provider = "fixture"
+                if run.graph_version == "live-v1":
+                    provider = "openai_compatible" if skill == "plan_scenes" else "codex"
+                database.add(UsageLedger(operation_key=key, provider=provider))
             handoff = Handoff(
                 project_id=run.project_id,
                 run_id=run.id,
@@ -118,9 +125,17 @@ class ProductionGraph:
                 skill=skill,
                 input_artifact_ids=[plan.script_revision_id],
                 expected_output_schema=(
-                    "fixture-storyboard-v1" if skill == "plan_scenes" else "uss-scene-v1"
+                    (
+                        "live-storyboard-v1"
+                        if run.graph_version == "live-v1"
+                        else "fixture-storyboard-v1"
+                    )
+                    if skill == "plan_scenes"
+                    else "uss-scene-v1"
                 ),
-                constraints="captions-only-fixture-v1",
+                constraints="live-v1"
+                if run.graph_version == "live-v1"
+                else "captions-only-fixture-v1",
                 deadline_at=run.deadline_at.replace(tzinfo=UTC),
                 budget_reservation_id=key,
                 trace_id=run.id,
@@ -144,7 +159,12 @@ class ProductionGraph:
         interrupt({"task_id": task_id})
         task = get_task(self.settings, self.scope, skill, UUID(task_id))
         if task.status.state != a2a.TASK_STATE_COMPLETED:
-            raise FailedAgent
+            with self.factory.begin() as database:
+                self.run(database)
+                failed = database.get(AgentTask, UUID(task_id))
+                if failed is None or failed.run_id != self.scope.run_id:
+                    raise ProtocolFailure("The failed task is unavailable.")
+                raise FailedAgent(failed.error_code or "fixture_task_failed")
         if len(task.artifacts) != 1 or len(task.artifacts[0].parts) != 1:
             raise ProtocolFailure("Missing typed A2A result.")
         payload = MessageToDict(task.artifacts[0].parts[0].data)
@@ -174,8 +194,17 @@ class ProductionGraph:
                 script is None
                 or storyboard.script_revision_id != script.id
                 or type(duration) is not int
-                or storyboard.scenes != plan_scenes(script.content, duration * 30)
             ):
+                raise ProtocolFailure("Storyboard failed validation.")
+            if run.graph_version == "live-v1":
+                limits = LivePlan.model_validate(plan.settings["live"])
+                try:
+                    validate_storyboard(
+                        storyboard.scenes, script.content, duration * 30, limits.max_harness_calls
+                    )
+                except AiError as error:
+                    raise FailedAgent(str(error)) from None
+            elif storyboard.scenes != plan_scenes(script.content, duration * 30):
                 raise ProtocolFailure("Fixture storyboard failed validation.")
             existing = database.scalar(
                 select(ProductionScene.id).where(ProductionScene.run_id == run.id).limit(1)

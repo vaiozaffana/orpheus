@@ -31,7 +31,7 @@ def download_asset(
     if (
         asset is None
         or not settings.storage_fixture_dir
-        or settings.node_env == "production"
+        or (settings.node_env == "production" and not settings.private_ai_enabled)
         or settings.storage_backend != "fixture"
     ):
         raise HTTPException(status_code=404, detail="asset_not_found")

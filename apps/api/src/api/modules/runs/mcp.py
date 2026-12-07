@@ -5,10 +5,10 @@ from uuid import UUID
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from repo_queue.scene import Scene
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.types import Receive, Scope, Send
 
-from api.modules.projects.scene import Scene
 from api.modules.runs import fixture_tools as tools
 from api.modules.runs.internal import InternalEndpoint, internal_scope
 

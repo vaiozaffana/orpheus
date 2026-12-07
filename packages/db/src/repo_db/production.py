@@ -74,10 +74,14 @@ def finish_run(
             update(UsageLedger)
             .where(
                 UsageLedger.operation_key.in_(open_jobs),
-                UsageLedger.provider == "fixture",
                 UsageLedger.status == "reserved",
             )
             .values(status="released", released_microusd=UsageLedger.reserved_microusd)
+        )
+        database.execute(
+            update(UsageLedger)
+            .where(UsageLedger.operation_key.in_(open_jobs), UsageLedger.status == "invoking")
+            .values(status="outcome_unknown")
         )
         database.execute(
             update(RunJob)
@@ -103,7 +107,7 @@ def claim_run(database: Session, run_id: UUID) -> int | None:
     if run.cancel_requested or project is None or project.deleted_at is not None:
         finish_run(database, run, "cancelled")
         return None
-    if run.deadline_at <= now or run.graph_version != "fixture-v1":
+    if run.deadline_at <= now or run.graph_version not in ("fixture-v1", "live-v1"):
         code = "run_deadline" if run.deadline_at <= now else "unsupported_graph_version"
         finish_run(database, run, "failed", code)
         return None

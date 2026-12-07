@@ -3,10 +3,10 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import ConfigDict, StringConstraints, model_validator
+from repo_queue.scene import Template
 
 from api.schemas import ApiModel
 
-Template = Literal["kinetic_typography", "fact_cards", "animated_diagrams"]
 Language = Literal["en", "id"]
 Duration = Literal[30, 60]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]

@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -16,14 +17,28 @@ class PreflightInput(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
     script_revision_id: UUID
+    animation_mode: Literal["motion_graphics", "illustrated", "generative"] = "motion_graphics"
+    narration_asset_id: UUID | None = None
+    planning_connection_id: UUID | None = None
+    execution_connection_id: UUID | None = None
+    budget_limit_usd: Decimal | None = Field(default=None, ge=0, max_digits=8, decimal_places=2)
+    max_planning_tokens: int = Field(default=8192, strict=True, ge=2048, le=32768)
+    max_harness_calls: int = Field(default=16, strict=True, ge=1, le=32)
+    max_harness_seconds: int = Field(default=600, strict=True, ge=10, le=900)
+    acknowledge_provider_usage: bool = Field(default=False, strict=True)
 
 
 class PreflightResponse(ApiModel):
     plan_id: UUID
     status: Literal["ready"] = "ready"
     mode: Literal["motion_graphics"] = "motion_graphics"
-    payment_source: Literal["demo"] = "demo"
-    narration: Literal["captions_only"] = "captions_only"
+    payment_source: Literal["demo", "byok_and_codex_subscription"] = "demo"
+    narration: Literal["captions_only", "uploaded"] = "captions_only"
+    estimate_usd: dict[Literal["min", "max"], str] | None = None
+    warnings: list[str] = Field(default_factory=list)
+    max_planning_tokens: int | None = None
+    max_harness_calls: int | None = None
+    max_harness_seconds: int | None = None
     expires_at: datetime
 
 

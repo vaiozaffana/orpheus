@@ -21,6 +21,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
+  CableIcon,
   FolderIcon,
   LayoutDashboardIcon,
   LogOutIcon,
@@ -52,6 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navItems = [
     { icon: LayoutDashboardIcon, label: "Dashboard", to: "/" },
     { icon: FolderIcon, label: "Projects", to: "/projects" },
+    { icon: CableIcon, label: "AI connections", to: "/connections" },
     { icon: UserRoundIcon, label: "Edit profile", to: "/profile" },
   ] as const;
 

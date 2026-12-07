@@ -12,8 +12,11 @@ from repo_db.production import TERMINAL_STATUSES, events_after
 from sqlalchemy.orm import Session, sessionmaker
 
 from api.dependencies import CurrentAuthDependency, DatabaseDependency
+from api.modules.connections.router import get_settings
 from api.modules.projects.router import ProjectDependency
+from api.modules.projects.schemas import Language
 from api.modules.runs import service
+from api.modules.runs.narration import NarrationResponse, upload_narration
 from api.modules.runs.schemas import (
     PreflightInput,
     PreflightResponse,
@@ -26,12 +29,12 @@ from api.modules.runs.schemas import (
 router = APIRouter(tags=["runs"])
 
 
-def require_fixture(request: Request) -> None:
-    settings = request.app.state.settings
+def require_production(request: Request) -> None:
+    settings = get_settings(request)
     if settings.node_env == "test":
         return
     if (
-        settings.node_env != "development"
+        (settings.node_env != "development" and not settings.private_ai_enabled)
         or settings.storage_backend != "fixture"
         or not Path(settings.storage_fixture_dir).is_absolute()
         or len(settings.internal_secret.get_secret_value().encode()) < 32
@@ -44,16 +47,48 @@ def conflict(error: service.RunConflict) -> HTTPException:
     return HTTPException(404 if code == "project_not_found" else 409, detail=code)
 
 
+@router.post("/projects/{project_id}/narration", status_code=201)
+async def add_narration(
+    language: Language,
+    project: ProjectDependency,
+    database: DatabaseDependency,
+    request: Request,
+) -> NarrationResponse:
+    require_production(request)
+    if language != project.language:
+        raise HTTPException(409, detail="narration_language_mismatch")
+    directory = get_settings(request).storage_fixture_dir
+    if not Path(directory).is_absolute() or not Path(directory).is_dir():
+        raise HTTPException(503, detail="narration_storage_unavailable")
+    return await upload_narration(request, database, project.id, language, directory)
+
+
 @router.post("/projects/{project_id}/preflight", status_code=201)
 def preflight(
     body: PreflightInput, project: ProjectDependency, database: DatabaseDependency, request: Request
 ) -> PreflightResponse:
-    require_fixture(request)
+    require_production(request)
     try:
-        plan = service.preflight(database, project, body.script_revision_id)
+        plan = service.preflight(database, project, body, get_settings(request))
     except service.RunConflict as error:
         raise conflict(error) from None
-    return PreflightResponse(plan_id=plan.id, expires_at=plan.expires_at)
+    limit = service.read_live_plan(plan)
+    return PreflightResponse(
+        plan_id=plan.id,
+        expires_at=plan.expires_at,
+        payment_source="byok_and_codex_subscription" if limit else "demo",
+        estimate_usd=None if limit else {"min": "0.00", "max": "0.00"},
+        narration="uploaded" if "narration_asset_id" in plan.settings else "captions_only",
+        max_planning_tokens=limit.max_planning_tokens if limit else None,
+        max_harness_calls=limit.max_harness_calls if limit else None,
+        max_harness_seconds=limit.max_harness_seconds if limit else None,
+        warnings=[
+            "Planner cost and remaining Codex subscription usage are unknown.",
+            "Provider usage can continue after a timeout or cancellation.",
+        ]
+        if limit
+        else [],
+    )
 
 
 @router.post("/projects/{project_id}/runs", status_code=202)
@@ -67,9 +102,11 @@ def start_run(
         str, Header(alias="Idempotency-Key", min_length=1, max_length=128, pattern=r"^[\w.-]+$")
     ],
 ) -> RunAccepted:
-    require_fixture(request)
+    require_production(request)
     try:
-        run = service.start_run(database, project.id, auth.user.id, body.plan_id, key)
+        run = service.start_run(
+            database, project.id, auth.user.id, body.plan_id, key, get_settings(request)
+        )
     except service.RunConflict as error:
         raise conflict(error) from None
     return RunAccepted.model_validate({"run_id": run.id, "status": run.status})
@@ -119,7 +156,7 @@ def cancel(run_id: UUID, database: DatabaseDependency, auth: CurrentAuthDependen
 def resume(
     run_id: UUID, database: DatabaseDependency, auth: CurrentAuthDependency, request: Request
 ) -> RunResponse:
-    require_fixture(request)
+    require_production(request)
     run = get_run(database, run_id, auth.user.id, lock=True)
     try:
         service.resume_run(database, run)

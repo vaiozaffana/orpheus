@@ -73,6 +73,8 @@ def accept(
     job = database.get(RunJob, request.operation_id)
     reservation = database.get(UsageLedger, request.budget_reservation_id)
     plan = database.get(PreflightPlan, run.plan_id)
+    live = run.graph_version == "live-v1"
+    provider = ("openai_compatible" if skill == "plan_scenes" else "codex") if live else "fixture"
     if (
         job is None
         or job.run_id != run.id
@@ -81,6 +83,8 @@ def accept(
         or job.operation_key != request.budget_reservation_id
         or reservation is None
         or reservation.status != "reserved"
+        or reservation.provider != provider
+        or request.constraints != ("live-v1" if live else "captions-only-fixture-v1")
         or plan is None
         or request.input_artifact_ids != [plan.script_revision_id]
     ):
@@ -94,9 +98,8 @@ def accept(
             or request.expected_output_schema != "uss-scene-v1"
         ):
             raise HandoffRejected
-    elif (
-        request.scene_revision is not None
-        or request.expected_output_schema != "fixture-storyboard-v1"
+    elif request.scene_revision is not None or request.expected_output_schema != (
+        "live-storyboard-v1" if run.graph_version == "live-v1" else "fixture-storyboard-v1"
     ):
         raise HandoffRejected
 

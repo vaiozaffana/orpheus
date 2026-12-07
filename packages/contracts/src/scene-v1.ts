@@ -57,14 +57,16 @@ export const sceneManifestShape = z.strictObject({
   fps: z.literal(30),
   duration_frames: z.literal([900, 1800]),
   codec: z.literal("h264"),
-  audio: z.literal("captions_only"),
-  asset_refs: z.array(z.never()).length(0),
+  audio: z.enum(["captions_only", "uploaded"]),
+  asset_refs: z.array(z.uuid()).max(1),
   scenes: z.array(scene).min(1).max(16),
   subtitle_cues: z.array(z.strictObject({ start_frame: frame, end_frame: frame, text })).max(64),
 });
 
 export const sceneManifestSchema = sceneManifestShape.superRefine((manifest, ctx) => {
   const invalid = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (manifest.asset_refs.length !== (manifest.audio === "uploaded" ? 1 : 0))
+    invalid("Narration reference does not match the audio mode.");
   const ids = new Set<string>();
   let end = 0;
   for (const scene of manifest.scenes) {

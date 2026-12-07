@@ -90,7 +90,6 @@ export function Discover({ project, onSelect }: { project: ProjectDetail; onSele
   const search = useMutation({
     mutationFn: (input: { search: Parameters<typeof startResearch>[2]; key: string }) =>
       startResearch(apiClient, project.id, input.search, input.key),
-    retry: retryTransientRead,
     onSettled: () => client.invalidateQueries({ queryKey: lookup.queryKey }),
   });
   const select = useMutation({
@@ -113,17 +112,21 @@ export function Discover({ project, onSelect }: { project: ProjectDetail; onSele
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const fallback = form.has("fallback");
-    search.mutate({
-      key: crypto.randomUUID(),
-      search: {
-        category: categorySchema.parse(form.get("category")),
-        query: String(form.get("query")),
-        provider: mode,
-        approveUsage: form.has("approve"),
-        allowFallback: fallback,
-        maxRequests: fallback ? 2 : 1,
-      },
-    });
+    const input: Parameters<typeof startResearch>[2] = {
+      category: categorySchema.parse(form.get("category")),
+      query: String(form.get("query")),
+      provider: mode,
+      approveUsage: form.has("approve"),
+      allowFallback: fallback,
+      maxRequests: fallback ? 2 : 1,
+    };
+    const previous =
+      search.error &&
+      retryTransientRead(0, search.error) &&
+      JSON.stringify(search.variables?.search) === JSON.stringify(input)
+        ? search.variables
+        : null;
+    search.mutate({ key: previous?.key ?? crypto.randomUUID(), search: input });
   }
 
   return (
@@ -266,7 +269,6 @@ export function ScriptGenerator({
   const generate = useMutation({
     mutationFn: ({ connection, key }: { connection?: string; key: string }) =>
       generateScript(apiClient, project.id, connection, key),
-    retry: retryTransientRead,
     onSettled: () => client.invalidateQueries({ queryKey: query.queryKey }),
   });
   const operation = data?.script;
@@ -296,10 +298,14 @@ export function ScriptGenerator({
           const connection = values.get("planner");
           if (live && (typeof connection !== "string" || !connection || !values.has("approve")))
             return;
-          generate.mutate({
-            connection: live ? String(connection) : undefined,
-            key: crypto.randomUUID(),
-          });
+          const selected = live ? String(connection) : undefined;
+          const previous =
+            generate.error &&
+            retryTransientRead(0, generate.error) &&
+            generate.variables?.connection === selected
+              ? generate.variables
+              : null;
+          generate.mutate({ connection: selected, key: previous?.key ?? crypto.randomUUID() });
         }}
       >
         {data?.livePlanning ? (

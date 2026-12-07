@@ -28,7 +28,7 @@ class Settings(AiSettings):
     @property
     def production_enabled(self) -> bool:
         return (
-            (self.node_env == "development" or self.private_ai_enabled)
+            (self.node_env == "development" or self.pipeline_enabled)
             and self.node_env != "test"
             and self.database_url.startswith(("postgresql://", "postgresql+psycopg://"))
             and len(self.internal_secret.get_secret_value().encode()) >= 32

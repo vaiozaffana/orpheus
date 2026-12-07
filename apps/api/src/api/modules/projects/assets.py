@@ -31,12 +31,17 @@ def download_asset(
     if (
         asset is None
         or not settings.storage_fixture_dir
-        or (settings.node_env == "production" and not settings.private_ai_enabled)
+        or (settings.node_env == "production" and not settings.pipeline_enabled)
         or settings.storage_backend != "fixture"
     ):
         raise HTTPException(status_code=404, detail="asset_not_found")
     path = fixture_object_path(settings.storage_fixture_dir, asset.object_key)
-    if path.is_symlink() or not path.is_file():
+    if (
+        not path.is_absolute()
+        or path.parent.is_symlink()
+        or path.is_symlink()
+        or not path.is_file()
+    ):
         raise HTTPException(status_code=404, detail="asset_not_found")
     return FileResponse(
         path,

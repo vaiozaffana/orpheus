@@ -5,13 +5,15 @@ from time import monotonic
 from typing import Annotated, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from repo_db.models import ProductionRun, RunEvent
+from repo_db.models import ProductionRun, RunEvent, User, utc_now
+from repo_db.models import Session as AccountSession
 from repo_db.production import TERMINAL_STATUSES, events_after
 from sqlalchemy.orm import Session, sessionmaker
 
 from api.dependencies import CurrentAuthDependency, DatabaseDependency
+from api.modules.auth.service import is_user_banned
 from api.modules.connections.router import get_settings
 from api.modules.projects.router import ProjectDependency
 from api.modules.projects.schemas import Language
@@ -34,7 +36,7 @@ def require_production(request: Request) -> None:
     if settings.node_env == "test":
         return
     if (
-        (settings.node_env != "development" and not settings.private_ai_enabled)
+        not settings.production_enabled
         or settings.storage_backend != "fixture"
         or not Path(settings.storage_fixture_dir).is_absolute()
         or len(settings.internal_secret.get_secret_value().encode()) < 32
@@ -157,6 +159,7 @@ def resume(
     run_id: UUID, database: DatabaseDependency, auth: CurrentAuthDependency, request: Request
 ) -> RunResponse:
     require_production(request)
+    database.get(User, auth.user.id, with_for_update=True)
     run = get_run(database, run_id, auth.user.id, lock=True)
     try:
         service.resume_run(database, run)
@@ -166,9 +169,20 @@ def resume(
 
 
 def event_page(
-    factory: sessionmaker[Session], run_id: UUID, owner_id: str, cursor: int
+    factory: sessionmaker[Session], run_id: UUID, owner_id: str, session_id: str, cursor: int
 ) -> tuple[list[RunEvent], bool]:
     with factory() as database:
+        account_session = database.get(AccountSession, session_id)
+        user = database.get(User, owner_id)
+        now = utc_now()
+        if (
+            account_session is None
+            or account_session.user_id != owner_id
+            or account_session.expires_at <= now
+            or user is None
+            or is_user_banned(user, now)
+        ):
+            return [], True
         run = database.scalar(service.owned_runs(owner_id).where(ProductionRun.id == run_id))
         if run is None:
             return [], True
@@ -182,20 +196,21 @@ def stream_events(
     database: DatabaseDependency,
     auth: CurrentAuthDependency,
     request: Request,
-    last_event_id: Annotated[int | None, Header(ge=0)] = None,
-    after: int = 0,
+    last_event_id: Annotated[int | None, Header(ge=0, le=2**31 - 1)] = None,
+    after: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
 ) -> StreamingResponse:
     owner_id = auth.user.id
+    session_id = auth.session.id
     get_run(database, run_id, owner_id)
     database.rollback()
     factory = cast(sessionmaker[Session], request.app.state.session_factory)
 
     async def stream() -> AsyncIterator[str]:
-        cursor = last_event_id if last_event_id is not None else max(0, after)
+        cursor = last_event_id if last_event_id is not None else after
         deadline = monotonic() + 60
         heartbeat = 0.0
         while monotonic() < deadline and not await request.is_disconnected():
-            batch, done = await to_thread(event_page, factory, run_id, owner_id, cursor)
+            batch, done = await to_thread(event_page, factory, run_id, owner_id, session_id, cursor)
             for event in batch:
                 model = RunEventResponse.model_validate(event, from_attributes=True)
                 cursor = model.seq

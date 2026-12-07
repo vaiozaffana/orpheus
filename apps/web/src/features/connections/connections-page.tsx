@@ -44,6 +44,12 @@ const guidance: Record<string, string> = {
   narration_timing_mismatch: "Use a narration file matching the selected video duration.",
   narration_language_mismatch: "Select narration in the project's language.",
   stale_preflight: "The script, settings, or AI connection changed. Prepare a new plan.",
+  owner_capacity_reached:
+    "This account has active work. Wait for it to finish or cancel it before trying again.",
+  rate_limited: "Too many requests. Wait before trying again.",
+  render_failed: "Video rendering failed. Check the renderer and resume when it is ready.",
+  render_timeout: "Video rendering timed out. Check the renderer and resume when it is ready.",
+  render_quality_failed: "The output failed video validation. Resume to render it again.",
 };
 
 export function aiMessage(code: string) {

@@ -24,6 +24,14 @@ from worker.settings import Settings
 RENDERER = Path(__file__).resolve().parents[4] / "apps" / "renderer"
 
 
+class RenderFailed(Exception):
+    pass
+
+
+def output_key(project_id: UUID, run_id: UUID, input_hash: str) -> str:
+    return f"projects/{project_id}/runs/{run_id}/{input_hash}.mp4"
+
+
 def run_renderer(
     args: list[str], directory: Path, factory: sessionmaker[Session], run_id: UUID, fence: int
 ) -> int:
@@ -43,8 +51,14 @@ def run_renderer(
     env.update(
         NODE_ENV="development", STORAGE_BACKEND="fixture", STORAGE_FIXTURE_DIR=str(directory)
     )
+    seconds = "360" if args[0] == "src/render.ts" else "60"
+    # The watchdog remains alive to stop Chromium if the Celery child is killed.
     with Popen(
-        ["node", *args], cwd=RENDERER, env=env, stdout=PIPE, start_new_session=True
+        ["timeout", "--kill-after=5", seconds, "nice", "-n", "5", "node", *args],
+        cwd=RENDERER,
+        env=env,
+        stdout=PIPE,
+        start_new_session=True,
     ) as process:
         try:
             while True:
@@ -68,7 +82,7 @@ def render_file(
     factory: sessionmaker[Session], settings: Settings, run_id: UUID, fence: int, job_id: UUID
 ) -> None:
     directory = Path(settings.storage_fixture_dir)
-    if not directory.is_absolute():
+    if not directory.is_absolute() or directory.is_symlink():
         raise ValueError("Fixture storage requires an absolute directory.")
     with factory.begin() as database:
         run = require_running(database, run_id, fence)
@@ -76,7 +90,7 @@ def render_file(
         if job.result is None:
             raise ValueError("The render manifest is missing.")
         manifest = job.result
-        key = f"projects/{run.project_id}/runs/{run.id}/{job.input_hash}.mp4"
+        key = output_key(run.project_id, run.id, job.input_hash)
         audio_path = None
         if manifest.get("audio") == "uploaded":
             refs = manifest.get("asset_refs")
@@ -107,8 +121,9 @@ def render_file(
             args = ["src/render.ts", str(source), key]
             if audio_path:
                 args.append(str(audio_path))
-            if run_renderer(args, directory, factory, run_id, fence):
-                raise ValueError("Fixture rendering failed.")
+            status = run_renderer(args, directory, factory, run_id, fence)
+            if status:
+                raise RenderFailed("render_timeout" if status in (124, 137) else "render_failed")
     with factory.begin() as database:
         run = require_running(database, run_id, fence)
         if run.stage != "qc":
@@ -119,7 +134,11 @@ def render_file(
     if audio_path:
         verification.append("uploaded")
     if run_renderer(verification, directory, factory, run_id, fence):
-        raise ValueError("Fixture video failed quality checks.")
+        with factory.begin() as database:
+            run = require_running(database, run_id, fence)
+            if database.scalar(select(RenderAsset.id).where(RenderAsset.run_id == run.id)) is None:
+                path.unlink(missing_ok=True)
+        raise RenderFailed("render_quality_failed")
     with path.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
 

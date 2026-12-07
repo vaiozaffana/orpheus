@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from logging import getLogger
 from uuid import UUID
@@ -14,6 +15,7 @@ from repo_queue.handoff import ServiceScope
 from sqlalchemy.orm import Session, sessionmaker
 
 from worker.graph import FailedAgent, ProductionGraph
+from worker.render import RenderFailed
 from worker.settings import Settings
 
 logger = getLogger(__name__)
@@ -36,6 +38,18 @@ def settle(
             return
         if failure:
             run.consecutive_failures += 1
+            logger.warning(
+                "%s",
+                json.dumps(
+                    {
+                        "event": "run.recovery",
+                        "run_id": str(run.id),
+                        "fence": fence,
+                        "attempt_failures": run.consecutive_failures,
+                        "error_code": failure,
+                    }
+                ),
+            )
             if failure != "fixture_processing_failed" or run.consecutive_failures >= 3:
                 finish_run(database, run, "needs_action", failure)
                 return
@@ -81,6 +95,18 @@ def advance(factory: sessionmaker[Session], settings: Settings, run_id: UUID) ->
                 "configurable": {"thread_id": f"{run_id}:{run.graph_version}:{run.recovery_count}"},
                 "recursion_limit": 100,
             }
+        logger.info(
+            "%s",
+            json.dumps(
+                {
+                    "event": "run.claimed",
+                    "run_id": str(run_id),
+                    "fence": fence,
+                    "graph_version": run.graph_version,
+                    "recovery": run.recovery_count,
+                }
+            ),
+        )
         failure = None
         try:
             saver = PostgresSaver(
@@ -105,7 +131,7 @@ def advance(factory: sessionmaker[Session], settings: Settings, run_id: UUID) ->
                 graph.invoke({"run_id": str(run_id)}, config, durability="sync")
         except RunStopped:
             pass
-        except FailedAgent as error:
+        except (FailedAgent, RenderFailed) as error:
             failure = str(error) or "fixture_task_failed"
         except Exception as error:
             logger.warning("Run %s attempt failed: %s", run_id, type(error).__name__)

@@ -14,6 +14,7 @@ from sqlalchemy import Engine, select
 
 from api import create_app
 from api.modules.connections import router as connection_routes
+from api.modules.runs.narration import MAX_BYTES
 from api.settings import Settings
 
 BASE = "https://example.com/v1"
@@ -256,6 +257,10 @@ async def test_narration_timing_language_and_owner_binding(
             )
         ).status_code == 409
         assert (await owner.post(upload, content=b"malformed", headers=headers)).status_code == 422
+        assert (await owner.post(upload, content=b"not audio")).status_code == 415
+        assert (
+            await owner.post(upload, content=b"a" * (MAX_BYTES + 1), headers=headers)
+        ).status_code == 413
         accepted = await owner.post(upload, content=buf.getvalue(), headers=headers)
         assert accepted.status_code == 201 and accepted.json()["durationFrames"] == 900
         script = await owner.post(f"{path}/scripts", json={"content": "Caption timing."})

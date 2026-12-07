@@ -27,6 +27,7 @@ class Settings(AiSettings):
         default="postgresql://postgres:postgres@localhost:15432/monorepo_template",
         alias="DATABASE_URL",
     )
+    redis_url: str = Field(default="redis://localhost:16379/0", alias="REDIS_URL")
     client_origins: Annotated[list[str], NoDecode, BeforeValidator(split_origins)] = Field(
         default_factory=lambda: ["http://localhost:3000"], alias="CLIENT_ORIGINS"
     )
@@ -36,6 +37,17 @@ class Settings(AiSettings):
     storage_fixture_dir: str = Field(default="", alias="STORAGE_FIXTURE_DIR")
     internal_secret: SecretStr = Field(default=SecretStr(""), alias="ORPHEUS_INTERNAL_SECRET")
     internal_url: str = Field(default="http://127.0.0.1:8000", alias="ORPHEUS_INTERNAL_URL")
+
+    @property
+    def production_enabled(self) -> bool:
+        return self.node_env == "development" or self.pipeline_enabled
+
+    @field_validator("redis_url")
+    @classmethod
+    def validate_redis_url(cls, value: str) -> str:
+        if urlparse(value).scheme not in {"redis", "rediss"}:
+            raise ValueError("REDIS_URL must use redis or rediss.")
+        return value
 
     @field_validator("database_url")
     @classmethod
@@ -48,6 +60,18 @@ class Settings(AiSettings):
     def validate_runtime(self) -> "Settings":
         if self.demo_mode and self.node_env != "development":
             raise ValueError("DEMO_MODE requires NODE_ENV=development.")
+        if self.node_env == "production" and self.session_cookie_secure is False:
+            raise ValueError("Production requires secure session cookies.")
+        if self.node_env == "production" and self.private_ai_enabled and not self.pipeline_enabled:
+            raise ValueError("Private AI requires the private production pipeline.")
+        if self.node_env == "production" and self.pipeline_enabled:
+            secret = self.internal_secret.get_secret_value()
+            if len(secret.encode()) < 32 or len(set(secret)) < 10:
+                raise ValueError("Private production requires a generated internal secret.")
+            if self.storage_backend != "fixture" or not self.storage_fixture_dir.startswith("/"):
+                raise ValueError(
+                    "Private production requires an absolute local artifact directory."
+                )
         if not self.client_origins:
             raise ValueError("CLIENT_ORIGINS must contain at least one origin.")
         for origin in self.client_origins:

@@ -278,9 +278,39 @@ async def test_protocol_discovery_and_durable_handoff(engine: Engine) -> None:
         arguments["revision"] = 2
         assert (await submit())["isError"]
 
+        with factory.begin() as database:
+            earlier = database.get(ProductionScene, scene.id)
+            assert earlier is not None
+            earlier.status = "pending"
+            database.add(
+                ProductionScene(
+                    run_id=run.id,
+                    ordinal=1,
+                    intent=intent.model_dump(mode="json"),
+                    status="completed",
+                    spec=earlier.spec,
+                    spec_checksum=earlier.spec_checksum,
+                )
+            )
+        premature_render = await client.post(
+            mcp_url,
+            headers=tool_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": {
+                    "name": "enqueue_render",
+                    "arguments": {"operation_key": f"{run.id}:render:v1"},
+                },
+            },
+        )
+        assert premature_render.status_code == 200 and premature_render.json()["result"]["isError"]
+
     with factory() as database:
         assert len(database.scalars(select(AgentInbox)).all()) == 1
         assert len(database.scalars(select(AgentTask)).all()) == 2
         assert len(database.scalars(select(RunDispatch)).all()) == 1
         assert len(database.scalars(select(ToolInvocation)).all()) == 1
         assert len(database.scalars(select(RunEvent)).all()) == 1
+        assert database.scalar(select(RunJob).where(RunJob.kind == "render")) is None

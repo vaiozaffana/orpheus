@@ -14,10 +14,11 @@ from repo_ai.discovery import (
     TopicSelection,
 )
 from repo_ai.search import provider_order
-from repo_db.models import Connection, DiscoveryOperation, Project, utc_now
+from repo_db.models import Connection, DiscoveryOperation, Project, User, utc_now
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
+from api.capacity import has_capacity
 from api.dependencies import CurrentAuthDependency, DatabaseDependency
 from api.modules.connections.router import get_settings
 from api.modules.projects.router import ProjectDependency
@@ -105,7 +106,11 @@ def enqueue(
     fingerprint: str,
     kind: str,
     payload: dict[str, object],
+    *,
+    paid: bool,
 ) -> OperationView:
+    if not has_capacity(database, project.owner_id, run=False, paid=paid):
+        raise HTTPException(409, detail="owner_capacity_reached")
     operation = DiscoveryOperation(
         project_id=project.id,
         kind=kind,
@@ -161,6 +166,7 @@ def start_research(
     key: OperationKey,
 ) -> OperationView:
     require_production(request)
+    database.get(User, project.owner_id, with_for_update=True)
     project = lock_project(database, project)
     fingerprint = sha256(body.model_dump_json().encode()).hexdigest()
     if previous := find_replay(database, project, key, fingerprint, "research"):
@@ -169,7 +175,15 @@ def start_research(
         provider in available_search(request, project.owner_id) for provider in provider_order(body)
     ):
         raise HTTPException(409, detail="search_unconfigured")
-    return enqueue(database, project, key, fingerprint, "research", body.model_dump(mode="json"))
+    return enqueue(
+        database,
+        project,
+        key,
+        fingerprint,
+        "research",
+        body.model_dump(mode="json"),
+        paid=body.provider != "fixture",
+    )
 
 
 @router.get("/research/{research_id}")
@@ -218,6 +232,7 @@ def generate_script(
     key: OperationKey,
 ) -> OperationView:
     require_production(request)
+    database.get(User, project.owner_id, with_for_update=True)
     project = lock_project(database, project)
     fingerprint = sha256(body.model_dump_json().encode()).hexdigest()
     if previous := find_replay(database, project, key, fingerprint, "script"):
@@ -245,7 +260,15 @@ def generate_script(
             "max_tokens": body.max_tokens,
         }
     )
-    return enqueue(database, project, key, fingerprint, "script", payload.model_dump(mode="json"))
+    return enqueue(
+        database,
+        project,
+        key,
+        fingerprint,
+        "script",
+        payload.model_dump(mode="json"),
+        paid=binding is not None,
+    )
 
 
 @router.get("/operations/{operation_id}")

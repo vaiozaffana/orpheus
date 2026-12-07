@@ -7,6 +7,14 @@ import {
   type PlanningConnection,
   type PlanningPatch,
 } from "@repo/contracts/connections";
+import {
+  discoverySchema,
+  researchOperationSchema,
+  scriptOperationSchema,
+  topicSelectionSchema,
+  type SearchInput,
+  type SelectTopic,
+} from "@repo/contracts/discovery";
 import { apiErrorSchema, type ApiErrorCode } from "@repo/contracts/errors";
 import { apiHealthSchema } from "@repo/contracts/health";
 import {
@@ -148,18 +156,85 @@ export async function updateProject(client: ApiClient, id: string, input: Projec
   return projectSchema.parse(data);
 }
 
-export async function saveProjectScript(client: ApiClient, id: string, content: string) {
+export async function saveProjectScript(
+  client: ApiClient,
+  id: string,
+  content: string,
+  generationOperationId?: string,
+) {
   const data = await request(
     client,
     `/projects/${encodeURIComponent(id)}/scripts`,
     "Failed to save the script.",
     {
-      data: { content },
+      data: { content, generationOperationId },
       method: "POST",
     },
     true,
   );
   return scriptRevisionSchema.parse(data);
+}
+
+export async function fetchDiscovery(client: ApiClient, projectId: string, signal?: AbortSignal) {
+  return discoverySchema.parse(
+    await request(
+      client,
+      `/projects/${encodeURIComponent(projectId)}/discovery`,
+      "Failed to load discovery status.",
+      { signal },
+      true,
+    ),
+  );
+}
+
+export async function startResearch(
+  client: ApiClient,
+  projectId: string,
+  data: SearchInput,
+  key: string,
+) {
+  return researchOperationSchema.parse(
+    await request(
+      client,
+      `/projects/${encodeURIComponent(projectId)}/research`,
+      "Failed to start research.",
+      { method: "POST", data, headers: { "Idempotency-Key": key } },
+      true,
+    ),
+  );
+}
+
+export async function selectTopic(client: ApiClient, projectId: string, data: SelectTopic) {
+  return topicSelectionSchema.parse(
+    await request(
+      client,
+      `/projects/${encodeURIComponent(projectId)}/topic`,
+      "Failed to save the topic.",
+      { method: "PUT", data },
+      true,
+    ),
+  );
+}
+
+export async function generateScript(
+  client: ApiClient,
+  projectId: string,
+  planningConnectionId: string | undefined,
+  key: string,
+) {
+  return scriptOperationSchema.parse(
+    await request(
+      client,
+      `/projects/${encodeURIComponent(projectId)}/scripts/generate`,
+      "Failed to generate the script.",
+      {
+        method: "POST",
+        data: { planningConnectionId, approveUsage: !!planningConnectionId },
+        headers: { "Idempotency-Key": key },
+      },
+      true,
+    ),
+  );
 }
 
 export async function deleteProject(client: ApiClient, id: string) {

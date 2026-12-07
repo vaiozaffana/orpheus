@@ -1,6 +1,6 @@
 # Orpheus — Implementation Status
 
-Current milestone is M3. The local gate passed, and the live provider smoke is deferred until after M5.
+Current milestone is M4. The offline creator gate passed. The live provider smoke is deferred until after M5.
 
 | Milestone | Branch                             | Gate status  | Evidence / blockers                                                                                    |
 | --------- | ---------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
@@ -8,7 +8,7 @@ Current milestone is M3. The local gate passed, and the live provider smoke is d
 | M1        | `m1/projects-and-renderer`         | PASSED       | Local 30-second H.264 MP4 rendered, decoded and downloaded by owner. Second account got 404.           |
 | M2        | `m2/durable-orchestration`         | PASSED       | Fixture MP4, worker recovery, HTTP protocol handoffs, SSE replay, and cancellation verified.           |
 | M3        | `m3/codex-private-harness`         | PASSED       | Local production and verification passed. The live planner and Codex smoke is deferred until after M5. |
-| M4        | `m4/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                                      |
+| M4        | `m4/discovery-and-script`          | PASSED       | Offline Chromium workflow to private MP4 and Tavily/Exa adapter contract tests passed.                 |
 | M5        | `m5/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                                      |
 
 Branch names are suggested defaults; record actual branch names if different.
@@ -64,3 +64,12 @@ Branch names are suggested defaults; record actual branch names if different.
 - The M3 WAV smoke produced an owner-only MP4 with 900 H.264 frames and a 30-second AAC track. Full video and audio decoding passed. Chromium verified HTTP 202 start, SSE, reload, and cancellation. With fixture providers it also verified private Codex binding, BYOK key rotation, owner isolation, and live preflight review.
 - A simulated-provider smoke verified that a queued `live-v1` run proceeds through the worker and that the Unix runner keeps an idle client connected while waiting for its result. `pytest -q apps/worker/tests/test_live.py` passed all seven tests. The smoke recorded one planner call and one Codex call and produced an owner-only H.264 MP4 with 900 frames at 30 seconds.
 - Gate `PASSED` with fixture-backed verification. The live BYOK planner and Codex OAuth smoke is deferred until after M5 at the operator's direction. Live provider behavior remains unverified.
+
+## M4 discovery and script workflow
+
+- Started `m4/discovery-and-script` from the merged M3 baseline `1e04328a151822ad4f19486c8157e16119ef3228`. Added fixture, Tavily and Exa search modes, an owner-scoped MCP research tool, capped fallback and durable operation receipts. The four discovery categories show low-confidence candidates when search evidence lacks comparable interest or competition signals.
+- Added separate research and script graphs, editable draft generation in English and Indonesian, source and claim snapshots, narration estimates, and immutable script revisions. The browser now guides creators through Discover, Script, Settings and Review, with manual alternatives and the existing video preflight.
+- `moon run --force root:test-js api:test worker:test` passed 88 tests. The new tests exercised both HTTP adapter contracts with simulated provider responses, provenance and deduplication, missing dates, budget enforcement, MCP scope, idempotency, and owner isolation. Workspace lint, formatting, boundaries and type checks passed. The application and Cloudflare bundle builds passed locally.
+- `moon run --force db:migration-check db:migrate` reached the sole `0005_discovery` head on disposable PostgreSQL. A second migration run was a no-op. A project and its manual revision created under `0004_ai_connections` remained readable.
+- `node scripts/smoke_m4.mjs` passed in Chromium against the loopback API, PostgreSQL, Redis and Celery. It selected an offline topic, checked the displayed source and confidence, edited and saved the draft, reviewed it, and downloaded the owner-only MP4. A separate account received 404. `node apps/renderer/src/verify.ts` and FFprobe verified the 30.000-second animated H.264 video with 900 frames, 720×1280 resolution and `yuv420p`. The manual entry path passed in the same smoke.
+- Gate `PASSED` for offline verification. Real Tavily, Exa, BYOK and Codex smoke testing is deferred until after M5. See the [M4 runbook](RUNBOOK.md#run-m4-discovery-and-script-generation).

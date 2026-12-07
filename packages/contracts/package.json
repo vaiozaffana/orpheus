@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#discovery": "./src/discovery.ts"
+  },
   "exports": {
     "./fixtures/scene-v1.json": "./fixtures/scene-v1.json",
     "./*": "./src/*.ts"

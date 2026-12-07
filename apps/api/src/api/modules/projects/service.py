@@ -28,11 +28,22 @@ def project_assets(database: Session, project_id: UUID) -> list[RenderAsset]:
     )
 
 
-def create_revision(database: Session, project: Project, content: str) -> ScriptRevision:
+def create_revision(
+    database: Session,
+    project: Project,
+    content: str,
+    provenance: dict[str, object] | None = None,
+) -> ScriptRevision:
     previous = database.scalar(
         select(func.max(ScriptRevision.revision)).where(ScriptRevision.project_id == project.id)
     )
-    revision = ScriptRevision(project_id=project.id, revision=(previous or 0) + 1, content=content)
+    revision = ScriptRevision(
+        project_id=project.id,
+        revision=(previous or 0) + 1,
+        content=content,
+        provenance=provenance,
+        input_mode="generated" if provenance else "manual",
+    )
     database.add(revision)
     database.commit()
     return revision

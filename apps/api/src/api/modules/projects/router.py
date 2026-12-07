@@ -2,7 +2,8 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from repo_db.models import Project, utc_now
+from repo_ai.discovery import ScriptDraft, ScriptGenerationInput, ScriptProvenance, TopicSelection
+from repo_db.models import DiscoveryOperation, Project, utc_now
 
 from api.dependencies import CurrentAuthDependency, DatabaseDependency
 from api.modules.projects.schemas import (
@@ -60,6 +61,11 @@ def read_project(project: ProjectDependency, database: DatabaseDependency) -> Pr
     return ProjectDetail(
         **ProjectResponse.model_validate(project, from_attributes=True).model_dump(),
         script=ScriptResponse.model_validate(script, from_attributes=True) if script else None,
+        selected_topic=(
+            TopicSelection.model_validate(project.selected_topic)
+            if project.selected_topic
+            else None
+        ),
         assets=[
             AssetResponse.model_validate(asset, from_attributes=True)
             for asset in project_assets(database, project.id)
@@ -93,5 +99,28 @@ def save_script(
     )
     if project is None:
         raise HTTPException(status_code=404, detail="project_not_found")
-    revision = create_revision(database, project, body.content)
+    provenance = None
+    if body.generation_operation_id is not None:
+        generation = database.get(DiscoveryOperation, body.generation_operation_id)
+        if (
+            generation is None
+            or generation.project_id != project.id
+            or generation.kind != "script"
+            or generation.status != "succeeded"
+        ):
+            raise HTTPException(404, detail="script_generation_not_found")
+        request = ScriptGenerationInput.model_validate(generation.request)
+        if (
+            request.topic.model_dump(mode="json") != project.selected_topic
+            or request.language != project.language
+            or request.duration_seconds != project.duration_seconds
+        ):
+            raise HTTPException(409, detail="stale_script_draft")
+        draft = ScriptDraft.model_validate(generation.result)
+        provenance = ScriptProvenance(
+            generation_operation_id=generation.id,
+            draft=draft,
+            edited=draft.text() != body.content,
+        ).model_dump(mode="json")
+    revision = create_revision(database, project, body.content, provenance)
     return ScriptResponse.model_validate(revision, from_attributes=True)

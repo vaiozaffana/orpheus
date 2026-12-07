@@ -19,6 +19,7 @@ from starlette.routing import Mount
 from api.dependencies import DatabaseDependency
 from api.modules.auth.router import router as auth_router
 from api.modules.connections.router import router as connections_router
+from api.modules.discovery.router import router as discovery_router
 from api.modules.profile.router import router as profile_router
 from api.modules.projects.assets import router as assets_router
 from api.modules.projects.router import router as projects_router
@@ -83,7 +84,7 @@ def create_app(
             return cast(sessionmaker[DatabaseSession], app.state.session_factory)
 
         app.routes.extend(agent_mounts(sessions, settings.internal_url, secret))
-        fixture_tools = FixtureTools(sessions, secret)
+        fixture_tools = FixtureTools(sessions, secret, settings)
         app.routes.append(Mount("/internal", app=fixture_tools.endpoint))
     app.add_middleware(
         CORSMiddleware,
@@ -132,6 +133,7 @@ def create_app(
 
     app.include_router(auth_router)
     app.include_router(connections_router)
+    app.include_router(discovery_router)
     app.include_router(profile_router)
     app.include_router(projects_router)
     app.include_router(assets_router)

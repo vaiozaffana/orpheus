@@ -9,6 +9,7 @@ import {
   scriptCreateSchema,
   type ProjectDetail,
 } from "@repo/contracts/projects";
+import type { ScriptDraft } from "@repo/contracts/discovery";
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { Label } from "@repo/ui/components/label";
@@ -16,7 +17,9 @@ import { Textarea } from "@repo/ui/components/textarea";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { apiClient } from "../../api";
+import { Discover, DraftSources, ScriptGenerator } from "./discovery";
 import { projectQuery, projectsQuery } from "./queries";
 import { RunPanel } from "./run-panel";
 
@@ -26,10 +29,19 @@ const templates = {
   animated_diagrams: "Animated diagrams",
 } as const;
 const selectStyle = "h-9 rounded-md border bg-background px-2 text-sm";
+export const steps = ["discover", "script", "settings", "review"] as const;
+type Step = (typeof steps)[number];
 
-export function ProjectEditor({ project }: { project: ProjectDetail }) {
+export function ProjectEditor({ project, step }: { project: ProjectDetail; step: Step }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const go = (next: Step) => {
+    void navigate({
+      to: "/projects/$projectId",
+      params: { projectId: project.id },
+      search: { step: next },
+    });
+  };
   const remove = useMutation({
     mutationFn: () => deleteProject(apiClient, project.id),
     onSuccess: async () => {
@@ -47,64 +59,125 @@ export function ProjectEditor({ project }: { project: ProjectDetail }) {
         </Link>
         <h1 className="break-words text-3xl font-semibold">{project.title}</h1>
       </header>
-      <SettingsForm project={project} />
-      <ScriptForm key={project.script?.id ?? "empty"} project={project} />
-      <RunPanel
-        key={project.updatedAt + (project.script?.id ?? "")}
-        projectId={project.id}
-        scriptRevisionId={project.script?.id}
-        language={project.language}
-        duration={project.durationSeconds}
-      />
-      <section className="grid gap-3 rounded-lg border p-5" aria-labelledby="renders-heading">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="renders-heading" className="text-lg font-semibold">
-            Rendered videos
-          </h2>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              void queryClient.invalidateQueries({ queryKey: projectQuery(project.id).queryKey });
-            }}
+      <nav
+        aria-label="Creator steps"
+        className="flex flex-wrap gap-x-5 gap-y-2 border-b pb-3 text-sm"
+      >
+        {steps.map((value) => (
+          <Link
+            key={value}
+            className={`capitalize ${step === value ? "font-semibold underline" : "text-muted-foreground"}`}
+            to="/projects/$projectId"
+            params={{ projectId: project.id }}
+            search={{ step: value }}
+            aria-current={step === value ? "step" : undefined}
           >
-            Refresh
-          </Button>
-        </div>
-        {project.assets.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Local renders appear here after they finish.
-          </p>
-        ) : null}
-        {project.assets.map((asset) => (
-          <a
-            key={asset.id}
-            className="text-sm underline"
-            href={assetDownloadUrl(apiClient, asset.id)}
-          >
-            Download {asset.durationFrames / 30}s MP4 · {new Date(asset.createdAt).toLocaleString()}
-          </a>
+            {value}
+          </Link>
         ))}
-      </section>
-      <div className="grid justify-items-start gap-2">
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={remove.isPending}
-          onClick={() => {
-            if (window.confirm("Delete this project and remove access to its videos?"))
-              remove.mutate();
-          }}
-        >
-          Delete project
-        </Button>
-        {remove.error ? <p role="alert">{remove.error.message}</p> : null}
-      </div>
+      </nav>
+      {step === "discover" ? <Discover project={project} onSelect={() => go("script")} /> : null}
+      {step === "script" ? (
+        <ScriptStep
+          key={project.script?.id ?? "empty"}
+          project={project}
+          onNext={() => go("settings")}
+        />
+      ) : null}
+      {step === "settings" ? <SettingsForm project={project} onNext={() => go("review")} /> : null}
+      {step === "review" ? (
+        <>
+          <section className="grid gap-3 rounded-lg border p-5" aria-labelledby="review-heading">
+            <h2 id="review-heading" className="text-lg font-semibold">
+              Review video
+            </h2>
+            <p className="text-sm">
+              {templates[project.template]} · {project.language === "id" ? "Indonesian" : "English"}{" "}
+              · {project.durationSeconds}s
+            </p>
+            {project.script ? (
+              <>
+                <p className="text-sm font-medium">Script revision {project.script.revision}</p>
+                <p className="whitespace-pre-wrap break-words text-sm">{project.script.content}</p>
+                {project.script.provenance ? (
+                  <>
+                    <p className="text-sm text-muted-foreground">
+                      {project.script.provenance.draft.mode === "fixture"
+                        ? "Offline draft"
+                        : "Live draft"}
+                      {project.script.provenance.edited
+                        ? " · edited, with sources from the original draft"
+                        : ""}
+                    </p>
+                    <DraftSources draft={project.script.provenance.draft} />
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-sm">Save a script revision before preparing the video.</p>
+            )}
+          </section>
+          <RunPanel
+            key={project.updatedAt + (project.script?.id ?? "")}
+            projectId={project.id}
+            scriptRevisionId={project.script?.id}
+            language={project.language}
+            duration={project.durationSeconds}
+          />
+          <section className="grid gap-3 rounded-lg border p-5" aria-labelledby="renders-heading">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="renders-heading" className="text-lg font-semibold">
+                Rendered videos
+              </h2>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  void queryClient.invalidateQueries({
+                    queryKey: projectQuery(project.id).queryKey,
+                  });
+                }}
+              >
+                Refresh
+              </Button>
+            </div>
+            {project.assets.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Local renders appear here after they finish.
+              </p>
+            ) : null}
+            {project.assets.map((asset) => (
+              <a
+                key={asset.id}
+                className="text-sm underline"
+                href={assetDownloadUrl(apiClient, asset.id)}
+              >
+                Download {asset.durationFrames / 30}s MP4 ·{" "}
+                {new Date(asset.createdAt).toLocaleString()}
+              </a>
+            ))}
+          </section>
+          <div className="grid justify-items-start gap-2">
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={remove.isPending}
+              onClick={() => {
+                if (window.confirm("Delete this project and remove access to its videos?"))
+                  remove.mutate();
+              }}
+            >
+              Delete project
+            </Button>
+            {remove.error ? <p role="alert">{remove.error.message}</p> : null}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }
 
-function SettingsForm({ project }: { project: ProjectDetail }) {
+function SettingsForm({ project, onNext }: { project: ProjectDetail; onNext: () => void }) {
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (values: {
@@ -113,7 +186,10 @@ function SettingsForm({ project }: { project: ProjectDetail }) {
       language: string;
       durationSeconds: number;
     }) => updateProject(apiClient, project.id, projectSettingsSchema.parse(values)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey });
+      onNext();
+    },
   });
   const form = useForm({
     defaultValues: {
@@ -210,14 +286,44 @@ function SettingsForm({ project }: { project: ProjectDetail }) {
   );
 }
 
-function ScriptForm({ project }: { project: ProjectDetail }) {
+function ScriptStep({ project, onNext }: { project: ProjectDetail; onNext: () => void }) {
+  const [loaded, setLoaded] = useState<{ draft: ScriptDraft; id: string }>();
+  return (
+    <>
+      <ScriptGenerator project={project} onDraft={(draft, id) => setLoaded({ draft, id })} />
+      <ScriptForm key={loaded?.id ?? "manual"} project={project} loaded={loaded} onNext={onNext} />
+    </>
+  );
+}
+
+function ScriptForm({
+  project,
+  loaded,
+  onNext,
+}: {
+  project: ProjectDetail;
+  loaded?: { draft: ScriptDraft; id: string };
+  onNext: () => void;
+}) {
   const queryClient = useQueryClient();
+  const [keepSources, setKeepSources] = useState(true);
+  const generationId = keepSources
+    ? (loaded?.id ?? project.script?.provenance?.generationOperationId)
+    : undefined;
   const save = useMutation({
-    mutationFn: (content: string) => saveProjectScript(apiClient, project.id, content),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectQuery(project.id).queryKey }),
+    mutationFn: (content: string) =>
+      saveProjectScript(apiClient, project.id, content, generationId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: projectQuery(project.id).queryKey });
+      onNext();
+    },
   });
   const form = useForm({
-    defaultValues: { content: project.script?.content ?? "" },
+    defaultValues: {
+      content: loaded
+        ? [loaded.draft.hook, ...loaded.draft.segments.map((part) => part.text)].join("\n\n")
+        : (project.script?.content ?? ""),
+    },
     onSubmit: ({ value }) => save.mutate(scriptCreateSchema.parse(value).content),
   });
 
@@ -229,7 +335,7 @@ function ScriptForm({ project }: { project: ProjectDetail }) {
         void form.handleSubmit();
       }}
     >
-      <h2 className="text-lg font-semibold">Manual script</h2>
+      <h2 className="text-lg font-semibold">Script editor</h2>
       {project.script ? (
         <p className="text-sm text-muted-foreground">Revision {project.script.revision}</p>
       ) : null}
@@ -248,13 +354,28 @@ function ScriptForm({ project }: { project: ProjectDetail }) {
           </div>
         )}
       </form.Field>
+      {loaded || project.script?.provenance ? (
+        <label className="flex gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={keepSources}
+            onChange={(event) => setKeepSources(event.target.checked)}
+          />
+          Keep original draft and its sources with this revision
+        </label>
+      ) : null}
       {save.error ? <p role="alert">{save.error.message}</p> : null}
       <form.Subscribe selector={(state) => state.values.content.trim()}>
         {(content) => (
           <Button
             type="submit"
             className="justify-self-start"
-            disabled={save.isPending || !content || project.script?.content === content}
+            disabled={
+              save.isPending ||
+              !content ||
+              (project.script?.content === content &&
+                project.script?.provenance?.generationOperationId === generationId)
+            }
           >
             Save script revision
           </Button>

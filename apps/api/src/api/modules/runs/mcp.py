@@ -5,19 +5,35 @@ from uuid import UUID
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from repo_ai.discovery import SearchProviderName
+from repo_db.discovery import DiscoveryStopped
 from repo_queue.scene import Scene
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.types import Receive, Scope, Send
 
+from api.modules.discovery.tools import search_topics as research_topics
 from api.modules.runs import fixture_tools as tools
 from api.modules.runs.internal import InternalEndpoint, internal_scope
+from api.settings import Settings
 
 
 class FixtureTools:
-    def __init__(self, factory: Callable[[], sessionmaker[Session]], secret: str) -> None:
+    def __init__(
+        self, factory: Callable[[], sessionmaker[Session]], secret: str, settings: Settings
+    ) -> None:
         planning: MCPServer[None] = MCPServer("Orpheus planning tools", version="1.0.0")
         execution: MCPServer[None] = MCPServer("Orpheus scene tools", version="1.0.0")
         graph: MCPServer[None] = MCPServer("Orpheus render tools", version="1.0.0")
+        research: MCPServer[None] = MCPServer("Orpheus research tools", version="1.0.0")
+
+        @research.tool()
+        def search_topics(provider: SearchProviderName) -> dict[str, object]:
+            """Search with the approved provider and the current operation's query and budget."""
+            try:
+                response = research_topics(factory(), settings, internal_scope.get(), provider)
+            except DiscoveryStopped:
+                raise ToolError("Research is unavailable for this operation.") from None
+            return response.model_dump(mode="json")
 
         @planning.tool()
         def get_plan_revision() -> dict[str, object]:
@@ -68,7 +84,12 @@ class FixtureTools:
                 except tools.ToolRejected:
                     raise ToolError("Render job is unavailable.") from None
 
-        self.servers = {"planning": planning, "execution": execution, "graph": graph}
+        self.servers = {
+            "planning": planning,
+            "execution": execution,
+            "graph": graph,
+            "research": research,
+        }
         self.apps = {
             role: server.streamable_http_app(
                 stateless_http=True,

@@ -7,6 +7,7 @@ EXAMPLE_TASK_NAME = "example.process"
 RUN_TASK_NAME = "production.run"
 DISPATCH_TASK_NAME = "production.dispatch"
 AGENT_TASK_NAME = "production.agent"
+DISCOVERY_TASK_NAME = "discovery.run"
 
 
 class RunDelivery(BaseModel):
@@ -19,6 +20,12 @@ class AgentDelivery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     task_id: UUID
+
+
+class DiscoveryDelivery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation_id: UUID
 
 
 class ExampleJob(BaseModel):

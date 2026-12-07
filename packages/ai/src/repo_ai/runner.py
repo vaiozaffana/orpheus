@@ -8,6 +8,7 @@ import socketserver
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from select import select
 from tempfile import TemporaryDirectory
 from time import monotonic
 from typing import BinaryIO
@@ -234,7 +235,9 @@ class RunnerHandler(socketserver.StreamRequestHandler):
 
     def connected(self) -> bool:
         try:
-            return bool(self.request.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT))
+            # Timeout-mode sockets can wait before recv even with MSG_DONTWAIT.
+            readable, _, _ = select([self.request], [], [], 0)
+            return not readable or bool(self.request.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT))
         except BlockingIOError:
             return True
         except OSError:

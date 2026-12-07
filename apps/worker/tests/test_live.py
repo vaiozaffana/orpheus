@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import socket
 import sys
 from datetime import UTC, timedelta
 from pathlib import Path
@@ -11,7 +12,7 @@ from pydantic import SecretStr
 from repo_ai.codex import RunnerReply, RunnerRequest
 from repo_ai.config import AiError, seal
 from repo_ai.production import LivePlan
-from repo_ai.runner import execute_cli
+from repo_ai.runner import RunnerHandler, execute_cli
 from repo_db import Base, create_engine, create_session_factory
 from repo_db.models import (
     AgentTask,
@@ -27,6 +28,7 @@ from repo_db.models import (
     User,
     utc_now,
 )
+from repo_db.production import claim_run
 from repo_queue.fixture import SceneIntent, render_scene
 from repo_queue.handoff import Handoff, Skill
 
@@ -101,13 +103,14 @@ def setup_task(skill: Skill, calls: int = 1) -> live.LiveTask:
             project_id=project.id,
             owner_id=owner.id,
             plan_id=plan.id,
-            status="running",
+            status="queued",
             deadline_at=deadline,
             idempotency_key="one-run",
             graph_version="live-v1",
         )
         database.add(run)
         database.flush()
+        assert claim_run(database, run.id) == 1
         job = RunJob(run_id=run.id, kind=skill, operation_key="external", input_hash="b" * 64)
         database.add(job)
         database.flush()
@@ -286,3 +289,14 @@ else:
     else:
         assert reply.output == '{"schema_version": 1}' and reply.error is None
         assert reply.tokens_reported == 40
+
+
+def test_runner_recognizes_an_idle_client_until_it_disconnects() -> None:
+    server, client = socket.socketpair()
+    with server, client:
+        server.settimeout(0.05)
+        handler = object.__new__(RunnerHandler)
+        handler.request = server
+        assert handler.connected()
+        client.close()
+        assert not handler.connected()

@@ -592,7 +592,7 @@ Start request: `{"plan_id":"<uuid>","confirmed":true}`; 202 response: `{"run_id"
 - [ ] Implement uploaded narration and explicit captions-only mode; test language and timing. Defer standalone TTS.
 - [ ] Build custom planning connection settings (base URL, model, API key), optional model discovery, probe/rotation, endpoint security tests, compatible mode cards and preflight review.
 
-**Gate:** fixture and authorized standalone planning model produce a validated plan; authorized Codex executes approved scene tasks into valid USS and real motion graphics. Missing auth/quota gives actionable options; unsupported styles disabled; stale preflight rejected; call caps enforced; sandbox escape, cross-user binding, secret leakage, malformed output, cancellation and uncertain execution tests pass. Live smoke tests require explicit authorization; report skipped otherwise.
+**Gate:** Fixture-backed production exercises the standalone planner and private Codex runner with simulated provider responses, produces a validated plan and valid USS, and renders real motion graphics. Missing auth or quota gives actionable options, unsupported styles remain disabled, stale preflight is rejected, and call caps are enforced. Sandbox escape, cross-user binding, secret leakage, malformed output, cancellation, and uncertain execution tests pass. Run the authorized live BYOK planner and Codex OAuth smoke after M5 is complete.
 
 ### M4 — Discovery and script UX
 

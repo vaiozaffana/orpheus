@@ -1,15 +1,15 @@
 # Orpheus — Implementation Status
 
-Current milestone is M4. The offline creator gate passed. The live provider smoke is deferred until after M5.
+Current milestone is M5. The private fixture release gate passed. Live acceptance requires the authorized private runtime.
 
-| Milestone | Branch                             | Gate status  | Evidence / blockers                                                                                    |
-| --------- | ---------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
-| M0        | `m0/repository-and-infrastructure` | PASSED       | Workspace checks, isolated migrations and worker delivery, and browser proxy smoke passed.             |
-| M1        | `m1/projects-and-renderer`         | PASSED       | Local 30-second H.264 MP4 rendered, decoded and downloaded by owner. Second account got 404.           |
-| M2        | `m2/durable-orchestration`         | PASSED       | Fixture MP4, worker recovery, HTTP protocol handoffs, SSE replay, and cancellation verified.           |
-| M3        | `m3/codex-private-harness`         | PASSED       | Local production and verification passed. The live planner and Codex smoke is deferred until after M5. |
-| M4        | `m4/discovery-and-script`          | PASSED       | Offline Chromium workflow to private MP4 and Tavily/Exa adapter contract tests passed.                 |
-| M5        | `m5/<what-do-you-do>`              | NOT_VERIFIED | —                                                                                                      |
+| Milestone | Branch                             | Gate status | Evidence / blockers                                                                                    |
+| --------- | ---------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------ |
+| M0        | `m0/repository-and-infrastructure` | PASSED      | Workspace checks, isolated migrations and worker delivery, and browser proxy smoke passed.             |
+| M1        | `m1/projects-and-renderer`         | PASSED      | Local 30-second H.264 MP4 rendered, decoded and downloaded by owner. Second account got 404.           |
+| M2        | `m2/durable-orchestration`         | PASSED      | Fixture MP4, worker recovery, HTTP protocol handoffs, SSE replay, and cancellation verified.           |
+| M3        | `m3/codex-private-harness`         | PASSED      | Local production and verification passed. The live planner and Codex smoke is deferred until after M5. |
+| M4        | `m4/discovery-and-script`          | PASSED      | Offline Chromium workflow to private MP4 and Tavily/Exa adapter contract tests passed.                 |
+| M5        | `m5/mvp-release-hardening`         | PASSED      | Private fixture release and restore passed. Live providers and hosted production remain unverified.    |
 
 Branch names are suggested defaults; record actual branch names if different.
 
@@ -73,3 +73,15 @@ Branch names are suggested defaults; record actual branch names if different.
 - `moon run --force db:migration-check db:migrate` reached the sole `0005_discovery` head on disposable PostgreSQL. A second migration run was a no-op. A project and its manual revision created under `0004_ai_connections` remained readable.
 - `node scripts/smoke_m4.mjs` passed in Chromium against the loopback API, PostgreSQL, Redis and Celery. It selected an offline topic, checked the displayed source and confidence, edited and saved the draft, reviewed it, and downloaded the owner-only MP4. A separate account received 404. `node apps/renderer/src/verify.ts` and FFprobe verified the 30.000-second animated H.264 video with 900 frames, 720×1280 resolution and `yuv420p`. The manual entry path passed in the same smoke.
 - Gate `PASSED` for offline verification. Real Tavily, Exa, BYOK and Codex smoke testing is deferred until after M5. See the [M4 runbook](RUNBOOK.md#run-m4-discovery-and-script-generation).
+
+## M5 private MVP release candidate
+
+- Started `m5/mvp-release-hardening` from merged M4 at `8c255c29e696d16604013845ccc79ee8bda72f70`. GitHub Actions Validate passed on the M4 pull request.
+- Separated private pipeline enablement from live AI approval. Hardened production cookies, origin and internal protocol checks, session revocation during SSE replay, audio upload bounds, and rate limits backed by Redis. PostgreSQL owner locks serialize production and discovery admission and protect the shared paid slot.
+- Added structured request and run events, readiness for the database, broker and private storage, an operator metrics snapshot, renderer time and concurrency bounds, and a preview-first artifact cleanup tool. Corrupt videos fail QC without publishing an asset. The [release runbook](RUNBOOK.md#m5-release-operations) records restart, reconciliation and restore procedures.
+- Upgraded dependencies after the advisory audit. `pnpm audit --json` and `uv audit --frozen` reported zero known advisories on the updated lockfiles on 2026-12-07.
+- `pytest -q tests/test_live.py -k postgres_serializes` against dedicated PostgreSQL admitted one of two concurrent reservations and recorded only the winning call and time budget. The M5 API smoke confirmed PostgreSQL admitted one concurrent owner run and Redis admitted ten concurrent login attempts.
+- `scripts/smoke_m2.py` passed actual A2A and MCP fault injection on loopback. It lost delivery before and after A2A acceptance, killed the worker after an MCP scene commit and again after writing the MP4, recovered without duplicating committed artifacts, and verified ordered SSE replay and cancellation. Corrupt bytes failed real MP4 QC and were removed. The API protocol tests deny cross-owner, wrong-role, stale-fence and stale-revision requests and reject render scheduling with an earlier scene still incomplete.
+- `scripts/smoke_m4.mjs` completed the creator flow in Chromium through a 30-second owner-only MP4. `scripts/smoke_m5.py` verified the built SPA through local Caddy HTTPS with a verified test CA, secure cookies, Origin enforcement, protocol isolation, ordered SSE replay and owner-only downloads. Stopping Redis left liveness at HTTP 200 and changed readiness to HTTP 503.
+- The restore drill used `pg_dump`, an artifact copy and `pg_restore` into a new database. The two restored videos matched their stored checksums. Events and LangGraph checkpoints remained readable. The restored API served the owner's MP4 and returned 404 for the other signed-in account.
+- Missing live acceptance evidence includes runtime Codex OAuth, planner account costs, Tavily and Exa accounts, Remotion commercial eligibility, and hosted R2. Public rollout requires an approved privacy and retention policy and review of provider terms. Runtime access and the planner key were unavailable in this workspace. See [release readiness](release-readiness.md).

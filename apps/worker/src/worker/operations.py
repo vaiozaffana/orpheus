@@ -1,17 +1,17 @@
 import json
-from collections.abc import Sequence
 from datetime import datetime
 
 from repo_db import create_engine, create_session_factory
 from repo_db.models import DiscoveryOperation, ProductionRun, RunDispatch, UsageLedger, utc_now
 from sqlalchemy import func, select
+from sqlalchemy.engine import Result
 from sqlalchemy.orm import Session
 
 from worker.settings import Settings
 
 
-def counts(rows: Sequence[tuple[str, int]]) -> dict[str, int]:
-    return dict(rows)
+def counts(rows: Result[tuple[str, int]]) -> dict[str, int]:
+    return {str(row["status"]): int(row["total"]) for row in rows.mappings()}
 
 
 def age(created_at: datetime | None) -> int:
@@ -23,17 +23,17 @@ def status(database: Session) -> dict[str, object]:
     return {
         "runs_by_state": counts(
             database.execute(
-                select(ProductionRun.status, func.count()).group_by(ProductionRun.status)
+                select(ProductionRun.status, func.count().label("total")).group_by(
+                    ProductionRun.status
+                )
             )
-            .tuples()
-            .all()
         ),
         "discovery_by_state": counts(
             database.execute(
-                select(DiscoveryOperation.status, func.count()).group_by(DiscoveryOperation.status)
+                select(DiscoveryOperation.status, func.count().label("total")).group_by(
+                    DiscoveryOperation.status
+                )
             )
-            .tuples()
-            .all()
         ),
         "oldest_active_run_seconds": age(
             database.scalar(

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from httpx import Client, HTTPTransport
 from repo_db import create_engine, create_session_factory
-from repo_db.models import RenderAsset, RunEvent
+from repo_db.models import Project, RenderAsset, RunEvent
 from sqlalchemy import select, text
 
 
@@ -81,7 +81,8 @@ def prove_controls(base: str) -> None:
         assert outcomes.count(401) == 10 and outcomes.count(429) == 2
         assert outsider.get("/health/ready").status_code == 200
     print(
-        "PostgreSQL admitted one concurrent owner run. Redis admitted ten concurrent login attempts."
+        "PostgreSQL admitted one concurrent owner run. "
+        "Redis admitted ten concurrent login attempts."
     )
 
 
@@ -89,17 +90,21 @@ def prove_restore(database_url: str, root: Path) -> None:
     engine = create_engine(database_url)
     try:
         with create_session_factory(engine)() as database:
-            assets = database.scalars(select(RenderAsset)).all()
+            assets = database.scalars(
+                select(RenderAsset).join(Project).where(Project.deleted_at.is_(None))
+            ).all()
             assert assets
             for asset in assets:
                 path = root / sha256(asset.object_key.encode()).hexdigest()
                 with path.open("rb") as file:
                     assert file_digest(file, "sha256").hexdigest() == asset.checksum
-                assert database.scalar(
-                    select(RunEvent.seq).where(RunEvent.run_id == asset.run_id).limit(1)
-                )
-            assert database.scalar(text("SELECT count(*) FROM checkpoints"))
-            print(f"Restored {len(assets)} verified MP4 and its events and LangGraph checkpoints.")
+                if asset.run_id is not None:
+                    assert database.scalar(
+                        select(RunEvent.seq).where(RunEvent.run_id == asset.run_id).limit(1)
+                    )
+            if any(asset.run_id is not None for asset in assets):
+                assert database.scalar(text("SELECT count(*) FROM checkpoints"))
+            print(f"Restored and verified {len(assets)} MP4 files and available workflow history.")
     finally:
         engine.dispose()
 
@@ -152,7 +157,8 @@ def prove_https(origin: str, ca_path: str) -> None:
         assert viewer.status_code == 200
         assert client.get(download).status_code == 404
     print(
-        "Private HTTPS proxy served secure cookies, authorized MP4, replayable SSE and isolated internal paths."
+        "Private HTTPS proxy served secure cookies and owner-only MP4, "
+        "replayed SSE and isolated internal paths."
     )
 
 

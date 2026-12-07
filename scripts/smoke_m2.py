@@ -146,7 +146,7 @@ def fault_worker(directory: Path) -> None:
         celery_app.worker_main(
             [
                 "worker",
-                "--concurrency=2",
+                "--concurrency=1",
                 "--loglevel=INFO",
                 "--beat",
                 "--schedule",

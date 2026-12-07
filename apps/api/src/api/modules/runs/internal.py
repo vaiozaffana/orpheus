@@ -27,7 +27,13 @@ class InternalEndpoint:
             host = urlsplit(f"//{request.headers.get('host', '')}").hostname
         except ValueError:
             host = None
-        if host not in LOOPBACK or "origin" in request.headers:
+        if (
+            host not in LOOPBACK
+            or request.client is None
+            or request.client.host not in LOOPBACK
+            or "origin" in request.headers
+            or "x-forwarded-for" in request.headers
+        ):
             await JSONResponse({"error": "forbidden"}, status_code=403)(scope, receive, send)
             return
         try:

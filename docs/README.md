@@ -9,6 +9,7 @@ Start with the [root README](../README.md). These guides describe ownership and 
 - [Worker](worker.md): Celery producers, processors, and task lifecycle.
 - [Storage](storage.md): object storage configuration and ownership.
 - [Deployment](deployment.md): Docker, runtime configuration, and Cloudflare publishing.
+- [Release readiness](release-readiness.md): private deployment signoff, provider terms, and costs.
 - [Decisions](decision/README.md): recording and replacing architectural decisions.
 
 ## Common rules

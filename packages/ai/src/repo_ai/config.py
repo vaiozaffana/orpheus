@@ -15,6 +15,7 @@ def decode_bases(value: object) -> object:
 
 
 class AiSettings(BaseSettings):
+    pipeline_enabled: bool = Field(default=False, alias="ORPHEUS_PIPELINE_ENABLED")
     private_ai_enabled: bool = Field(default=False, alias="ORPHEUS_PRIVATE_AI_ENABLED")
     private_ai_owner_id: str = Field(default="", alias="ORPHEUS_PRIVATE_AI_OWNER_ID")
     planning_bases: Annotated[list[str], NoDecode, BeforeValidator(decode_bases)] = Field(

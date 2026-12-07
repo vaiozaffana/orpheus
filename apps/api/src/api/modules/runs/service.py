@@ -24,6 +24,7 @@ from repo_queue.fixture import plan_scenes
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
+from api.capacity import has_capacity
 from api.modules.projects.service import latest_script, owned_projects
 from api.modules.runs.schemas import PreflightInput, RunResponse
 from api.settings import Settings
@@ -231,16 +232,8 @@ def start_run(
     limits = read_live_plan(plan)
     if limits is not None:
         validate_live(database, runtime, owner_id, limits)
-        if database.scalar(
-            select(ProductionRun.id)
-            .where(
-                ProductionRun.owner_id == owner_id,
-                ProductionRun.graph_version == "live-v1",
-                ProductionRun.status.in_(("queued", "running", "cancelling")),
-            )
-            .limit(1)
-        ):
-            raise RunConflict("live_run_in_progress")
+    if not has_capacity(database, owner_id, run=True, paid=limits is not None):
+        raise RunConflict("owner_capacity_reached")
 
     run = ProductionRun(
         graph_version="live-v1" if limits else "fixture-v1",
@@ -306,6 +299,8 @@ def resume_run(database: Session, run: ProductionRun) -> None:
         or dispatch is None
     ):
         raise RunConflict("invalid_run_transition")
+    if not has_capacity(database, run.owner_id, run=True, paid=False):
+        raise RunConflict("owner_capacity_reached")
     run.status = "queued"
     run.recovery_count += 1
     run.consecutive_failures = 0

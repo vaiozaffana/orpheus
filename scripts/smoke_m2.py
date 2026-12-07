@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from a2a.types.a2a_pb2 import Task
-from httpx import Client
+from httpx import Client, TransportError
 from repo_db import create_engine, create_session_factory
 from repo_db.models import (
     AgentInbox,
@@ -42,6 +42,7 @@ from worker.settings import Settings
 
 RENDER_PREFIX = "[M2 recovery gate]"
 CANCEL_PREFIX = "[M2 cancellation gate]"
+CORRUPT_PREFIX = "[M5 corrupt artifact gate]"
 
 
 def fault_worker(directory: Path) -> None:
@@ -86,15 +87,19 @@ def fault_worker(directory: Path) -> None:
         run_id: UUID,
         fence: int,
     ) -> int:
-        status = normal_renderer(args, storage, factory, run_id, fence)
-        if status != 0 or args[0] != "src/render.ts":
-            return status
+        if args[0] != "src/render.ts":
+            return normal_renderer(args, storage, factory, run_id, fence)
         with factory() as database:
             run = database.get(ProductionRun, run_id)
             project = database.get(Project, run.project_id) if run else None
-            if project is None or not project.title.startswith(RENDER_PREFIX):
-                return status
+            title = project.title if project else ""
         path = storage / sha256(args[2].encode()).hexdigest()
+        if title.startswith(CORRUPT_PREFIX):
+            path.write_bytes(b"Invalid fixture MP4")
+            return 0
+        status = normal_renderer(args, storage, factory, run_id, fence)
+        if status or not title.startswith(RENDER_PREFIX):
+            return status
         marker = directory / f"renderer-killed-{run_id}"
         with marker.open("x", encoding="utf-8") as file:
             file.write(str(path.stat().st_mtime_ns))
@@ -141,7 +146,7 @@ def fault_worker(directory: Path) -> None:
         celery_app.worker_main(
             [
                 "worker",
-                "--concurrency=2",
+                "--concurrency=1",
                 "--loglevel=INFO",
                 "--beat",
                 "--schedule",
@@ -242,7 +247,12 @@ def until[T](probe: Callable[[], T], ready: Callable[[T], bool], seconds: float)
 
 def wait_status(owner: Client, uri: str, expected: str, seconds: float) -> None:
     def status() -> str:
-        response = owner.get(uri)
+        try:
+            response = owner.get(uri)
+        except TransportError:
+            return "checking"
+        if response.status_code == 503:
+            return "checking"
         response.raise_for_status()
         return str(response.json()["status"])
 
@@ -328,6 +338,31 @@ def run_checks(factory: sessionmaker[Session], output: Path, base: str, redis_ur
         assert f"id: {first_seq}\n" not in replay.text and "event: run.completed" in replay.text
         (output / "verified.mp4").write_bytes(asset)
         print("Restart, duplicate work, failed scene resume, SSE replay and private render passed.")
+
+        _, corrupt_id = start(owner, CORRUPT_PREFIX)
+        corrupt_uri = f"/runs/{corrupt_id}"
+        wait_status(owner, corrupt_uri, "needs_action", seconds=90)
+        assert owner.get(corrupt_uri).json()["errorCode"] == "render_quality_failed"
+        with factory() as database:
+            invalid_run = database.get(ProductionRun, UUID(corrupt_id))
+            assert invalid_run is not None
+            assert (
+                database.scalar(select(RenderAsset.id).where(RenderAsset.run_id == invalid_run.id))
+                is None
+            )
+            job = database.scalar(
+                select(RunJob).where(
+                    RunJob.run_id == invalid_run.id,
+                    RunJob.kind == "render",
+                )
+            )
+            assert job is not None
+            key = render.output_key(invalid_run.project_id, invalid_run.id, job.input_hash)
+            assert not (
+                Path(settings.storage_fixture_dir) / sha256(key.encode()).hexdigest()
+            ).exists()
+        assert owner.post(corrupt_uri + "/cancel").status_code == 202
+        print("Invalid MP4 failed real QC, never published an asset, and its orphan was removed.")
 
         _, cancel_text = start(owner, CANCEL_PREFIX)
         cancel_id = UUID(cancel_text)

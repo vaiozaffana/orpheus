@@ -63,7 +63,8 @@ async function main() {
       outputLocation,
       browserExecutable,
       cancelSignal,
-      concurrency: 4,
+      concurrency: 1,
+      disallowParallelEncoding: true,
       x264Preset: "veryfast",
       onProgress: (status) => {
         const step = Math.floor(status.progress * 10);

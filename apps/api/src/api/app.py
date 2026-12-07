@@ -1,19 +1,22 @@
+from asyncio import timeout
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from logging import getLogger
+from pathlib import Path
 from typing import cast
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 from repo_db import create_engine, create_session_factory
-from sqlalchemy import text
+from repo_db.models import DiscoveryOperation
+from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session as DatabaseSession
 from sqlalchemy.orm import sessionmaker
-from starlette.middleware.base import RequestResponseEndpoint
-from starlette.responses import Response
+from starlette.concurrency import run_in_threadpool
 from starlette.routing import Mount
 
 from api.dependencies import DatabaseDependency
@@ -27,6 +30,7 @@ from api.modules.runs.a2a import agent_mounts
 from api.modules.runs.mcp import FixtureTools
 from api.modules.runs.router import router as runs_router
 from api.modules.users.router import router as users_router
+from api.ops import RequestControls
 from api.schemas import ApiHealthResponse
 from api.settings import Settings
 
@@ -42,6 +46,7 @@ API_ERROR_CODES = {
     "stale_preflight",
     "idempotency_conflict",
     "run_in_progress",
+    "owner_capacity_reached",
     "invalid_run_transition",
     "fixture_script_too_long",
 }
@@ -54,6 +59,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings()
     fixture_tools: FixtureTools | None = None
+    controls = RequestControls(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -72,13 +78,13 @@ def create_app(
         finally:
             if engine is not None:
                 engine.dispose()
+            if controls.redis is not None:
+                await controls.redis.aclose()
 
     app = FastAPI(title="Monorepo Template API", lifespan=lifespan)
     app.state.settings = settings
     secret = settings.internal_secret.get_secret_value()
-    if (settings.node_env != "production" or settings.private_ai_enabled) and len(
-        secret.encode()
-    ) >= 32:
+    if (settings.production_enabled or settings.node_env == "test") and len(secret.encode()) >= 32:
 
         def sessions() -> sessionmaker[DatabaseSession]:
             return cast(sessionmaker[DatabaseSession], app.state.session_factory)
@@ -86,26 +92,15 @@ def create_app(
         app.routes.extend(agent_mounts(sessions, settings.internal_url, secret))
         fixture_tools = FixtureTools(sessions, secret, settings)
         app.routes.append(Mount("/internal", app=fixture_tools.endpoint))
+    app.middleware("http")(controls.handle)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.client_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "Last-Event-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
     )
-
-    @app.middleware("http")
-    async def enforce_trusted_origin(
-        request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
-        origin = request.headers.get("origin")
-        if (
-            request.method not in {"GET", "HEAD", "OPTIONS"}
-            and origin
-            and origin not in settings.client_origins
-        ):
-            return JSONResponse({"error": "forbidden"}, status_code=403)
-        return await call_next(request)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, _error: RequestValidationError) -> JSONResponse:
@@ -123,12 +118,31 @@ def create_app(
         return ApiHealthResponse()
 
     @app.get("/health/ready")
-    def ready(database: DatabaseDependency) -> ApiHealthResponse:
-        try:
+    async def ready(database: DatabaseDependency) -> ApiHealthResponse:
+        def check_database() -> None:
             database.execute(text("SELECT 1"))
+            if settings.node_env == "production" and settings.pipeline_enabled:
+                database.execute(select(DiscoveryOperation).limit(0))
+
+        try:
+            await run_in_threadpool(check_database)
         except SQLAlchemyError:
             logger.warning("API database readiness check failed")
             raise HTTPException(status_code=503, detail="Database unavailable.") from None
+        if controls.redis is not None:
+            try:
+                async with timeout(2):
+                    await controls.redis.ping()
+            except (RedisError, TimeoutError):
+                raise HTTPException(status_code=503, detail="Queue unavailable.") from None
+        if fixture_tools is not None and settings.node_env != "test":
+            directory = Path(settings.storage_fixture_dir)
+            if (
+                settings.storage_backend != "fixture"
+                or not directory.is_absolute()
+                or not directory.is_dir()
+            ):
+                raise HTTPException(status_code=503, detail="Artifact storage unavailable.")
         return ApiHealthResponse()
 
     app.include_router(auth_router)

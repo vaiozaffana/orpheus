@@ -1,6 +1,7 @@
 import io
 import os
 import wave
+from asyncio import timeout
 from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -73,10 +74,14 @@ async def upload_narration(
     if media_type not in ("audio/wav", "audio/wave", "audio/x-wav"):
         raise HTTPException(415, detail="narration_wav_required")
     data = bytearray()
-    async for chunk in request.stream():
-        if len(data) + len(chunk) > MAX_BYTES:
-            raise HTTPException(413, detail="narration_too_large")
-        data.extend(chunk)
+    try:
+        async with timeout(30):
+            async for chunk in request.stream():
+                if len(data) + len(chunk) > MAX_BYTES:
+                    raise HTTPException(413, detail="narration_too_large")
+                data.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(408, detail="narration_upload_timeout") from None
     asset_id = uuid4()
     try:
         frames, checksum = await run_in_threadpool(
@@ -93,9 +98,6 @@ async def upload_narration(
             checksum=checksum,
         )
     )
-    try:
-        database.commit()
-    except Exception:
-        (Path(directory) / f"narration-{asset_id}").unlink(missing_ok=True)
-        raise
+    # A lost commit response may leave a referenced file. Reconcile orphans after the grace period.
+    database.commit()
     return NarrationResponse(id=asset_id, language=language, duration_frames=frames)

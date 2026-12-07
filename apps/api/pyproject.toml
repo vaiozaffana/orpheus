@@ -5,7 +5,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "a2a-sdk[http-server]==1.4.0",
   "email-validator>=2.3,<3",
-  "fastapi>=0.121,<0.122",
+  "fastapi==0.165.2",
   "mcp==2.3.0",
   "psycopg[binary]>=3.2,<4",
   "pwdlib[argon2]>=0.3,<1",
@@ -13,6 +13,7 @@ dependencies = [
   "repo-ai",
   "repo-db",
   "repo-queue",
+  "redis==8.1.0",
   "uvicorn[standard]>=0.35,<1",
 ]
 

@@ -15,7 +15,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from httpx import Client, Response
+from httpx import Client, Response, TransportError
 from smoke_m2 import account
 
 TEXT = "One shape moves across the screen. One title fades in."
@@ -104,7 +104,15 @@ def smoke(owner: Client, outsider: Client, output: Path, live: bool) -> None:
     print(f"Accepted {expected} run {run['runId']}", flush=True)
     end = monotonic() + 600
     while monotonic() < end:
-        state = check(owner.get(run_url), 200)
+        try:
+            response = owner.get(run_url)
+        except TransportError:
+            sleep(2)
+            continue
+        if response.status_code == 503:
+            sleep(2)
+            continue
+        state = check(response, 200)
         if state["status"] == "succeeded":
             break
         if state["status"] in ("needs_action", "failed", "cancelled"):

@@ -110,6 +110,13 @@ async def test_validation_and_origins(client: AsyncClient) -> None:
     )
     assert forbidden.status_code == 403
     assert forbidden.json() == {"error": "forbidden"}
+    assert len(forbidden.headers["X-Request-ID"]) == 32
+    fetch_metadata = await client.post(
+        "/api/auth/sign-up/email",
+        headers={"Sec-Fetch-Site": "cross-site"},
+        json={"name": "User", "email": "user@example.com", "password": "password123"},
+    )
+    assert fetch_metadata.status_code == 403
 
 
 async def test_admin_user_pagination_and_invalid_cursor(

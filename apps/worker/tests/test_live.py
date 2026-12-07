@@ -3,6 +3,7 @@ import json
 import os
 import socket
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -37,8 +38,10 @@ from worker.agent import claim_agent, process_agent
 from worker.settings import Settings
 
 
-def setup_task(skill: Skill, calls: int = 1) -> live.LiveTask:
-    engine = create_engine("sqlite:///:memory:")
+def setup_task(
+    skill: Skill, calls: int = 1, database_url: str = "sqlite:///:memory:"
+) -> live.LiveTask:
+    engine = create_engine(database_url)
     Base.metadata.create_all(engine)
     factory = create_session_factory(engine)
     settings = Settings(
@@ -158,6 +161,59 @@ def setup_task(skill: Skill, calls: int = 1) -> live.LiveTask:
         claimed = claim_agent(database, task.id)
         assert claimed is not None
     return live.LiveTask(factory, settings, claimed, limits, handoff)
+
+
+def test_postgres_serializes_budget_across_two_agent_tasks() -> None:
+    database_url = os.getenv("M5_BUDGET_DATABASE_URL")
+    if not database_url:
+        pytest.skip("requires the dedicated M5 PostgreSQL fixture")
+    first = setup_task("implement_scene", database_url=database_url)
+    with first.factory.begin() as database:
+        job = RunJob(
+            run_id=first.attempt.run_id,
+            kind=first.handoff.skill,
+            operation_key="second-external",
+            input_hash="e" * 64,
+        )
+        database.add(job)
+        database.flush()
+        database.add(UsageLedger(operation_key=job.operation_key, provider="codex"))
+        handoff = first.handoff.model_copy(
+            update={"operation_id": job.id, "budget_reservation_id": job.operation_key}
+        )
+        row = AgentTask(
+            owner_id=first.attempt.owner_id,
+            run_id=first.attempt.run_id,
+            operation_id=job.id,
+            message_id=uuid4(),
+            context_id=uuid4(),
+            skill=first.handoff.skill,
+            request=handoff.model_dump(mode="json"),
+            input_hash="f" * 64,
+            deadline_at=first.attempt.deadline_at,
+        )
+        database.add(row)
+        database.flush()
+        claimed = claim_agent(database, row.id)
+        assert claimed is not None
+    second = live.LiveTask(first.factory, first.settings, claimed, first.limits, handoff)
+
+    def reserve(task: live.LiveTask) -> str:
+        try:
+            task.claim_call(planner=False)
+        except AiError as error:
+            return str(error)
+        return "reserved"
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        assert sorted(workers.map(reserve, (first, second))) == [
+            "codex_budget_exhausted",
+            "reserved",
+        ]
+    with first.factory() as database:
+        ledgers = [database.get(UsageLedger, task.key) for task in (first, second)]
+        assert sum(ledger.calls_started for ledger in ledgers if ledger) == 1
+        assert sum(ledger.seconds_reserved for ledger in ledgers if ledger) == 40
 
 
 @pytest.mark.parametrize("echoes_key", [False, True])

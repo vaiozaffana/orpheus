@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import ConfigDict, StringConstraints, model_validator
+from repo_ai.discovery import ScriptProvenance, TopicSelection
 from repo_queue.scene import Template
 
 from api.schemas import ApiModel
@@ -49,13 +50,15 @@ class ScriptCreate(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
     content: Script
+    generation_operation_id: UUID | None = None
 
 
 class ScriptResponse(ApiModel):
     id: UUID
     revision: int
     content: str
-    input_mode: Literal["manual"]
+    input_mode: Literal["manual", "generated"]
+    provenance: ScriptProvenance | None = None
     created_at: datetime
 
 
@@ -69,3 +72,4 @@ class AssetResponse(ApiModel):
 class ProjectDetail(ProjectResponse):
     script: ScriptResponse | None
     assets: list[AssetResponse]
+    selected_topic: TopicSelection | None = None

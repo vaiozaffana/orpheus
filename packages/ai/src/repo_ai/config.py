@@ -24,9 +24,15 @@ class AiSettings(BaseSettings):
     planning_key: SecretStr = Field(default=SecretStr(""), alias="ORPHEUS_PLANNING_KEY")
     codex_socket: str = Field(default="", alias="ORPHEUS_CODEX_SOCKET")
     codex_binding: str = Field(default="", alias="ORPHEUS_CODEX_BINDING")
+    live_search_enabled: bool = Field(default=False, alias="ORPHEUS_LIVE_SEARCH_ENABLED")
+    tavily_api_key: SecretStr = Field(default=SecretStr(""), alias="TAVILY_API_KEY")
+    exa_api_key: SecretStr = Field(default=SecretStr(""), alias="EXA_API_KEY")
 
     def permits_live(self, owner: str) -> bool:
         return self.private_ai_enabled and bool(owner) and owner == self.private_ai_owner_id
+
+    def search_enabled(self, owner: str) -> bool:
+        return self.live_search_enabled and self.permits_live(owner)
 
 
 class AiError(Exception):

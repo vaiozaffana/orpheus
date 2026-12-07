@@ -5,7 +5,7 @@ from uuid import UUID
 import jwt
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-Role = Literal["graph", "planning", "execution"]
+Role = Literal["graph", "planning", "execution", "research"]
 Audience = Literal["orpheus-a2a", "orpheus-mcp"]
 Skill = Literal["plan_scenes", "implement_scene"]
 

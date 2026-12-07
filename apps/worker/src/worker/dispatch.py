@@ -4,12 +4,47 @@ from random import uniform
 from uuid import UUID
 
 from celery import Celery
-from repo_db.models import AgentTask, ProductionRun, RunDispatch, utc_now
-from repo_queue.contracts import AGENT_TASK_NAME, RUN_TASK_NAME, AgentDelivery, RunDelivery
+from repo_db.models import AgentTask, DiscoveryOperation, ProductionRun, RunDispatch, utc_now
+from repo_queue.contracts import (
+    AGENT_TASK_NAME,
+    DISCOVERY_TASK_NAME,
+    RUN_TASK_NAME,
+    AgentDelivery,
+    DiscoveryDelivery,
+    RunDelivery,
+)
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 logger = getLogger(__name__)
+
+
+def dispatch_discovery(factory: sessionmaker[Session], app: Celery) -> None:
+    now = utc_now()
+    with factory.begin() as database:
+        rows = database.scalars(
+            select(DiscoveryOperation)
+            .where(
+                DiscoveryOperation.status.in_(("queued", "running")),
+                DiscoveryOperation.dispatch_at <= now,
+                or_(
+                    DiscoveryOperation.lease_expires_at.is_(None),
+                    DiscoveryOperation.lease_expires_at <= now,
+                ),
+            )
+            .order_by(DiscoveryOperation.dispatch_at, DiscoveryOperation.id)
+            .limit(16)
+            .with_for_update(skip_locked=True)
+        ).all()
+        ids = [row.id for row in rows]
+        for row in rows:
+            row.dispatch_at = now + timedelta(seconds=5)
+    for operation_id in ids:
+        payload = DiscoveryDelivery(operation_id=operation_id).model_dump(mode="json")
+        try:
+            app.send_task(DISCOVERY_TASK_NAME, kwargs={"payload": payload}, retry=False)
+        except Exception as error:
+            logger.warning("Discovery %s publish failed: %s", operation_id, type(error).__name__)
 
 
 def due_deliveries(

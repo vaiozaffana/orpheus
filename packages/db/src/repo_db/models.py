@@ -119,6 +119,7 @@ class Project(Base):
     template: Mapped[str] = mapped_column(String(24), default="kinetic_typography")
     language: Mapped[str] = mapped_column(String(2), default="en")
     duration_seconds: Mapped[int] = mapped_column(default=30)
+    selected_topic: Mapped[dict[str, object] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
@@ -133,7 +134,31 @@ class ScriptRevision(Base):
     revision: Mapped[int]
     content: Mapped[str] = mapped_column(Text)
     input_mode: Mapped[str] = mapped_column(String(16), default="manual")
+    provenance: Mapped[dict[str, object] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class DiscoveryOperation(Base):
+    __tablename__ = "discovery_operations"
+    __table_args__ = (UniqueConstraint("project_id", "idempotency_key"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="queued")
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    request: Mapped[dict[str, object]] = mapped_column(JSON)
+    result: Mapped[dict[str, object] | None] = mapped_column(JSON)
+    calls: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
+    error_code: Mapped[str | None] = mapped_column(String(48))
+    fence: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    deadline_at: Mapped[datetime] = mapped_column(DateTime)
+    dispatch_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class RenderAsset(Base):
